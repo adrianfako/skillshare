@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "skillshare",
+      "paths": [
+        "."
+      ],
+      "workflows": [
+        ".gitea/workflows/test-linux.yml"
+      ]
+    }
+  ]
+}
