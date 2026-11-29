@@ -5,7 +5,7 @@
 <h1 align="center" style="margin-top: 0.5rem; margin-bottom: 0.5rem;">skillshare</h1>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README-de.md">Deutsch</a> · <a href="README-es.md">Español</a> · <a href="README-fr.md">Français</a> · <a href="README-ja.md">日本語</a> · <a href="README-ko.md">한국어</a> · <a href="README-pt-BR.md">Português</a> · <a href="README-zh-CN.md">简体中文</a> · <a href="README-zh-TW.md">繁體中文</a>
+  <a href="README.md">English</a> · <a href="README-de.md">Deutsch</a> · <a href="README-es.md">Español</a> · <a href="README-fr.md">Français</a> · <a href="README-ja.md">日本語</a> · <a href="README-ko.md">한국어</a> · <a href="README-pt-BR.md">Português</a> · <a href="README-tr.md">Türkçe</a> · <a href="README-zh-CN.md">简体中文</a> · <a href="README-zh-TW.md">繁體中文</a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
   <a href="https://github.com/runkids/skillshare/releases"><img src="https://img.shields.io/github/v/release/runkids/skillshare" alt="Release"></a>
   <a href="https://github.com/runkids/skillshare/releases"><img src="https://img.shields.io/github/downloads/runkids/skillshare/total" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue" alt="Platform">
-  <a href="https://deepwiki.com/runkids/skillshare"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+  <a href="https://deepwiki.com/runkids/skillshare"><img src="https://img.shields.io/badge/Ask-DeepWiki-blue" alt="Ask DeepWiki"></a>
 </p>
 
 <p align="center">
@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **最新版本**：v0.30.11 — 从 dashboard 分享你的 Pi 包：Plugins 页面的「分享」现在会在 plugin 之后列出 Pi 从 npm 安装的包，并复制一条把它们全部加入的命令，例如 `skillshare plugin add npm:<package> --target pi -g --no-tui`。「目标里的 hook」对话框也能直接修改或移除 Antigravity 和 Copilot 的 hook，不需要先导入。 [plugin 指南 →](https://skillshare.runkids.cc/zh-Hans/docs/how-to/daily-tasks/sharing-plugins) · [更新记录 →](https://skillshare.runkids.cc/changelog)
+> **最新版本**：v0.34.0 — Herdr 的 mod 现在是 plugin：`herdr-app` target 可以安装、更新和移除 Herdr 的 mod 与启动器，mod 的面板可以开在当前布局的副本里，dashboard 也能一次操作多个 plugin。`skillshare hooks sync NAME1 NAME2 --replace` 能一次接管多个冲突的原生 hooks；两个同名的 skill 不再都被跳过，其中一个会用完整路径名同步。自定义主题新增 **Glass: Everywhere**、6 种背景色调和表面选项，dashboard 也能在页面里直接查看 Agent 的 MCP 文件。[Herdr 指南 →](https://skillshare.runkids.cc/zh-Hans/docs/learn/with-herdr) · [更新记录 →](https://skillshare.runkids.cc/changelog)
 
 ## 为什么用 skillshare
 
@@ -123,6 +123,14 @@ nix profile add github:runkids/skillshare
 ```
 
 使用 `nix profile upgrade skillshare` 更新。需要启用 flakes 的 Nix 2.30 及以上版本；较旧的 Nix 或 Lix 请使用 `nix profile install`。NixOS 和 Home Manager 配置可以使用 flake 的 `overlays.default`。
+
+### CLI：PyPI
+
+```bash
+uv tool install skillshare-cli
+```
+
+也可以使用 `pipx install skillshare-cli` 或 `pip install skillshare-cli`。不安装直接试用，运行 `uvx --from skillshare-cli skillshare`。使用你的安装工具更新，例如 `uv tool upgrade skillshare-cli` 或 `pipx upgrade skillshare-cli`。
 
 ### GitHub Actions
 
@@ -299,7 +307,11 @@ make check  # format + lint + test
 
 ## 贡献者
 
-感谢每一位让 skillshare 变得更好的人。完整名单在[英文版 README](README.md#contributors)。
+[在 GitHub 上查看贡献者](https://github.com/runkids/skillshare/graphs/contributors)
+
+### 社区致谢
+
+感谢所有报告问题、提出建议和协助测试修复的朋友。 [英文版 README](README.md#community-thanks)。
 
 ---
 

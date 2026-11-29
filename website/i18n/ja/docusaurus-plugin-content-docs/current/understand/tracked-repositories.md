@@ -158,7 +158,7 @@ skillshare sync
 
 **更新時のセキュリティ動作:**
 - 隔離された候補で pull と監査を実行し、既存の target リンクは既存の checkout を読み続けます。
-- Sparse-checkout の選択範囲と既存の integrity hashes は維持されます。解決できない symlink や候補の外を指すリンクはスキャンエラーとして更新を拒否します。
+- Sparse-checkout の選択範囲と既存の integrity hashes は維持されます。リンク先が候補内にあって存在しない symlink（sparse checkout で除外されたディレクトリを指すルートのファイルなど）は受け入れます。候補の外を指すリンクや、ループなど別の理由で解決できない symlink はスキャンエラーとして更新を拒否します。候補の外や `.git` フォルダを指すリンクは、初回インストールと同様に `--skip-audit` を指定しても更新を拒否します。
 - ブロックには有効なしきい値を使用します（デフォルトは `audit.block_threshold`、または `--threshold`/`-T`）。
 - TTY モードでは、しきい値以上の検出結果について確認を求めます。非 TTY モードではデフォルトで候補を拒否します。
 - 拒否またはスキャンエラーの場合、既存の checkout と metadata は変更されません。`--force` でスキャンエラーは上書きできず、`--skip-audit` はスキャンを無効にします。
@@ -294,18 +294,19 @@ skillshare install github.com/team/skills --branch 8f14e45 --all
 **衝突が同じ Target に達する場合** — 対応が必要な警告:
 
 ```
-! 1 duplicate skill names detected
+! 1 duplicate skill names detected; those skills sync under their full path name
   ui                              _team-a/ vs _team-b/
-  Rename one in SKILL.md or adjust include/exclude filters
-  1 name collision(s) excluded
+  Rename one of them (its folder and the name in its SKILL.md) or adjust include/exclude filters
 ```
+
+2 つの Skill はどちらも `_team-a__ui` と `_team-b__ui` として Target に届きます。
 
 `target_naming: prefixed` では、tracked Skill が、すでにその prefixed 名を持つ Skill と衝突することもあります（`_alpha/prototype` は `alpha-prototype` になります）。tracked Skill は `SKILL.md` で名前を変更できないため、sync はもう一方の Skill の名前を変えるか、`--name` で repo を再度 track することを提案します。
 
 **ベストプラクティス** — Skill に名前空間を付けるか、フィルターを使用します:
 
 ```yaml
-# Option 1: Namespace in SKILL.md
+# オプション1: フォルダ名と SKILL.md の名前を一緒に変える
 name: team-a-ui
 
 # Option 2: Route with filters (global config)
