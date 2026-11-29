@@ -158,7 +158,7 @@ skillshare sync
 
 **업데이트 중 보안 동작:**
 - 격리된 후보에서 pull과 감사를 실행하며 기존 target 링크는 기존 checkout을 계속 읽습니다.
-- Sparse-checkout 선택 범위와 기존 integrity hashes를 유지합니다. 해석할 수 없거나 후보 밖을 가리키는 symlink는 스캔 오류로 업데이트를 거부합니다.
+- Sparse-checkout 선택 범위와 기존 integrity hashes를 유지합니다. 대상이 후보 안에 있지만 존재하지 않는 symlink(예: sparse checkout이 제외한 디렉터리를 가리키는 루트 파일)는 허용합니다. 후보 밖을 가리키거나 루프 등 다른 이유로 해석할 수 없는 symlink는 스캔 오류로 업데이트를 거부합니다. 후보 밖이나 `.git` 폴더를 가리키는 링크는 첫 설치와 마찬가지로 `--skip-audit`을 지정해도 업데이트를 거부합니다.
 - 차단에는 활성 임계값(`audit.block_threshold` 또는 `--threshold`/`-T`)을 사용합니다.
 - TTY 모드에서는 임계값 이상의 findings에 대한 확인을 요청합니다. 비 TTY 모드에서는 기본적으로 후보를 거부합니다.
 - 거부 또는 스캔 오류 시 기존 checkout과 metadata가 유지됩니다. `--force`는 스캔 오류를 무시할 수 없으며 `--skip-audit`는 스캔을 비활성화합니다.
@@ -294,18 +294,19 @@ tag와 commit SHA는 `--track`과 함께 사용할 수 없습니다. tracked rep
 **충돌이 동일한 target에 도달함** — 실행 가능한 경고입니다:
 
 ```
-! 1 duplicate skill names detected
+! 1 duplicate skill names detected; those skills sync under their full path name
   ui                              _team-a/ vs _team-b/
-  Rename one in SKILL.md or adjust include/exclude filters
-  1 name collision(s) excluded
+  Rename one of them (its folder and the name in its SKILL.md) or adjust include/exclude filters
 ```
+
+두 skill 모두 `_team-a__ui`와 `_team-b__ui`로 target에 전달됩니다.
 
 `target_naming: prefixed`에서는 tracked skill이 이미 그 접두사 이름을 가진 skill과 충돌할 수도 있습니다(`_alpha/prototype`은 `alpha-prototype`이 됩니다). tracked skill은 `SKILL.md`에서 이름을 바꿀 수 없으므로 sync는 다른 skill의 이름을 바꾸거나 `--name`으로 repo를 다시 track하도록 안내합니다.
 
 **모범 사례** — skill에 네임스페이스를 부여하거나 필터를 사용하세요:
 
 ```yaml
-# Option 1: Namespace in SKILL.md
+# 옵션 1: 폴더와 SKILL.md의 이름을 함께 변경
 name: team-a-ui
 
 # Option 2: Route with filters (global config)

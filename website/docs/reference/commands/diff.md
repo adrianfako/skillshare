@@ -97,7 +97,7 @@ Targets with different results (e.g. due to `include`/`exclude` filters) are sti
 | Renamed | Managed entry still under the name an earlier `target_naming` gave it | `sync` will rename it |
 | Local only, skill kept under old name | A local folder holds the name the current `target_naming` gives a skill, so the skill stays under its old managed entry, shown as `name (stays at old-name)` | Rename or remove the folder, then `sync` |
 | Local override | Local copy instead of symlink (including a copy-mode copy you edited) | `sync --force` to replace |
-| Orphan | In manifest but not in source | `sync` will prune it |
+| Orphan | In manifest but not in source. Not listed while a followed source link is unavailable, since sync then prunes nothing | `sync` will prune it |
 | Local only | Only in target, not in source | `collect` to import |
 
 ## File-Level Details
@@ -137,6 +137,8 @@ claude
 
 Both `--stat` and `--patch` imply `--no-tui` (plain text output).
 
+For a copy-mode target, file-level details leave out the files sync does not copy: those matching [`ignore`](/docs/reference/targets/configuration#ignore) or its default patterns.
+
 ## What Diff Shows
 
 ### Merge Mode Targets
@@ -160,6 +162,8 @@ For targets using copy mode:
 For targets using symlink mode:
 - Simply checks if symlink points to correct source
 - Shows "in sync" or warns about wrong symlink
+
+A merge or copy target whose folder is still a link to the source is checked the same way. A folder that is another tool's link (a dotfiles manager) is compared as the directory it leads to; if that link leads nowhere, `diff` reports it instead of listing every skill.
 
 ## Use Cases
 

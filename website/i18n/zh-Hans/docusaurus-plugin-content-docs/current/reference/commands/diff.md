@@ -97,7 +97,7 @@ cursor
 | Renamed | 受管理的条目仍使用之前 `target_naming` 给出的名称 | `sync` 会重命名它 |
 | Local only, skill kept under old name | 本地文件夹占用了当前 `target_naming` 给 skill 的名称，skill 保留在旧的受管理条目，显示为 `name (stays at old-name)` | 重命名或删除该文件夹后 `sync` |
 | Local override | 本地副本而非 symlink（包含被编辑过的 copy mode 副本） | 使用 `sync --force` 替换 |
-| Orphan | 存在于 manifest 中，但不在 Source 中 | `sync` 会清理它 |
+| Orphan | 存在于 manifest 中，但不在 Source 中。被跟随的 Source 链接不可用时不会列出，因为那时 sync 不会清理任何内容 | `sync` 会清理它 |
 | Local only | 仅存在于 Target 中，不在 Source 中 | 使用 `collect` 导入 |
 
 ## 文件级详情
@@ -137,6 +137,8 @@ claude
 
 `--stat` 和 `--patch` 都隐含 `--no-tui`（纯文本输出）。
 
+对于 copy 模式的 target，文件级详情不包含 sync 不会复制的文件，即匹配 [`ignore`](/docs/reference/targets/configuration#ignore) 或其默认模式的文件。
+
 ## diff 显示的内容
 
 ### Merge Mode 的 Target
@@ -160,6 +162,8 @@ claude
 对于使用 symlink mode 的 Target：
 - 仅检查 symlink 是否指向正确的 Source
 - 显示 "in sync"，或对错误的 symlink 发出警告
+
+如果 merge 或 copy mode 的 Target 的文件夹仍是指向 Source 的链接，会用同样的方式检查。如果文件夹是另一个工具的链接（dotfiles manager），则会按它指向的目录进行比较；如果该链接指向不存在的位置，`diff` 会报告这一情况，而不是列出每个 Skill。
 
 ## 使用案例
 

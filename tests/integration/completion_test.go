@@ -47,6 +47,11 @@ func TestCompletion_ProjectLocalize_AllShells(t *testing.T) {
 		result.AssertOutputContains(t, "localize")
 		result.AssertOutputContains(t, "share")
 		result.AssertOutputContains(t, "machine-local")
+		scan := "--scan"
+		if shell == "fish" {
+			scan = "-l scan"
+		}
+		result.AssertOutputContains(t, scan)
 	}
 }
 
@@ -663,5 +668,22 @@ func TestCompletion_AuditDisplayFloor_AllShells(t *testing.T) {
 			got.AssertOutputContains(t, `def "nu-complete skillshare audit-min-severity"`)
 			got.AssertOutputContains(t, `["critical" "high" "medium" "low" "info"]`)
 		}
+	}
+}
+
+func TestCompletion_UpdateMerge_AllShells(t *testing.T) {
+	sb := testutil.NewSandbox(t)
+	defer sb.Cleanup()
+
+	for shell, want := range map[string]string{
+		"bash":       "--force -f --merge --skip-audit",
+		"zsh":        "'--merge[Merge upstream changes into local edits]'",
+		"fish":       "using_command update' -l merge",
+		"powershell": "'--force', '-f', '--merge'",
+		"nushell":    "--merge                  # Merge upstream changes into local edits",
+	} {
+		result := sb.RunCLI("completion", shell)
+		result.AssertSuccess(t)
+		result.AssertOutputContains(t, want)
 	}
 }
