@@ -158,7 +158,7 @@ skillshare sync
 
 **更新期間的安全行為：**
 - 在隔離候選中拉取與稽核；既有 target 連結繼續讀取正式 checkout。
-- 保留 sparse-checkout 的選取範圍與既有 integrity hashes。無法解析或指向候選之外的 symlink，會視為掃描錯誤拒絕更新。
+- 保留 sparse-checkout 的選取範圍與既有 integrity hashes。目標在候選內但不存在的 symlink 會被接受，例如根目錄檔案指向被 sparse checkout 排除的目錄。指向候選之外，或因其他原因（例如循環）無法解析的 symlink，會視為掃描錯誤拒絕更新。指向候選之外或其 `.git` 資料夾的連結，即使指定 `--skip-audit` 也會拒絕更新，與首次安裝相同。
 - 封鎖與否依生效門檻決定（預設為 `audit.block_threshold`，或依指令覆寫的 `--threshold`/`-T`）。
 - 在 TTY 模式下，`skillshare update` 會在發現達到門檻時提示確認；非 TTY 模式下預設拒絕候選。
 - 拒絕候選或掃描出錯時，正式 checkout 與 metadata 保持不變。`--force` 不能覆寫掃描錯誤；`--skip-audit` 停用掃描。
@@ -294,18 +294,19 @@ Tag 與 commit SHA 不能搭配 `--track`：tracked repo 是從 branch pull，de
 **衝突延伸到同一個 target** — 可採取行動的警告：
 
 ```
-! 1 duplicate skill names detected
+! 1 duplicate skill names detected; those skills sync under their full path name
   ui                              _team-a/ vs _team-b/
-  Rename one in SKILL.md or adjust include/exclude filters
-  1 name collision(s) excluded
+  Rename one of them (its folder and the name in its SKILL.md) or adjust include/exclude filters
 ```
+
+兩個 skill 仍會送達 target，分別是 `_team-a__ui` 與 `_team-b__ui`。
 
 使用 `target_naming: prefixed` 時，tracked skill 也可能與已使用該前綴名稱的 skill 衝突（`_alpha/prototype` 會變成 `alpha-prototype`）。tracked skill 無法在 `SKILL.md` 中改名，因此 sync 會建議重新命名另一個 skill，或以 `--name` 重新 track 該 repo。
 
 **最佳做法** — 為 skills 加上命名空間，或使用過濾：
 
 ```yaml
-# Option 1: Namespace in SKILL.md
+# 選項 1：資料夾和 SKILL.md 中的名稱一起改
 name: team-a-ui
 
 # Option 2: Route with filters (global config)

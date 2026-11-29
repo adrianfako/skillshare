@@ -5,7 +5,7 @@
 <h1 align="center" style="margin-top: 0.5rem; margin-bottom: 0.5rem;">skillshare</h1>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README-de.md">Deutsch</a> · <a href="README-es.md">Español</a> · <a href="README-fr.md">Français</a> · <a href="README-ja.md">日本語</a> · <a href="README-ko.md">한국어</a> · <a href="README-pt-BR.md">Português</a> · <a href="README-zh-CN.md">简体中文</a> · <a href="README-zh-TW.md">繁體中文</a>
+  <a href="README.md">English</a> · <a href="README-de.md">Deutsch</a> · <a href="README-es.md">Español</a> · <a href="README-fr.md">Français</a> · <a href="README-ja.md">日本語</a> · <a href="README-ko.md">한국어</a> · <a href="README-pt-BR.md">Português</a> · <a href="README-tr.md">Türkçe</a> · <a href="README-zh-CN.md">简体中文</a> · <a href="README-zh-TW.md">繁體中文</a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
   <a href="https://github.com/runkids/skillshare/releases"><img src="https://img.shields.io/github/v/release/runkids/skillshare" alt="Release"></a>
   <a href="https://github.com/runkids/skillshare/releases"><img src="https://img.shields.io/github/downloads/runkids/skillshare/total" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue" alt="Platform">
-  <a href="https://deepwiki.com/runkids/skillshare"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+  <a href="https://deepwiki.com/runkids/skillshare"><img src="https://img.shields.io/badge/Ask-DeepWiki-blue" alt="Ask DeepWiki"></a>
 </p>
 
 <p align="center">
@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **Neueste Version**: v0.30.11 — Pi-Pakete aus dem Dashboard teilen: **Teilen** auf der Plugins-Seite listet jetzt nach deinen Plugins auch die npm-Pakete auf, die Pi installiert hat, und kopiert einen Befehl, der alle hinzufügt, etwa `skillshare plugin add npm:<package> --target pi -g --no-tui`. Der Dialog **Hooks in Zielen** kann außerdem Antigravity- und Copilot-Hooks bearbeiten oder entfernen, ohne sie zu importieren. [Plugins-Anleitung →](https://skillshare.runkids.cc/docs/how-to/daily-tasks/sharing-plugins) · [Alle Releases →](https://github.com/runkids/skillshare/releases)
+> **Neueste Version**: v0.34.0 — Herdr-Mods sind jetzt Plugins: Das Ziel `herdr-app` installiert, aktualisiert und entfernt Herdr-Mods und Launcher, das Panel eines Mods kann sich in einer Kopie deines aktuellen Layouts öffnen, und das Dashboard bearbeitet mehrere Plugins auf einmal. `skillshare hooks sync NAME1 NAME2 --replace` übernimmt mehrere kollidierende native Hooks in einem Schritt, und zwei Skills mit demselben Namen werden beide synchronisiert, einer unter seinem vollständigen Pfadnamen, statt dass beide übersprungen werden. Das eigene Theme bekommt **Glass: Everywhere**, sechs weitere Hintergrundtöne und Oberflächenoptionen, und das Dashboard zeigt die MCP-Datei eines Agents direkt auf der Seite. [Herdr-Anleitung →](https://skillshare.runkids.cc/docs/learn/with-herdr) · [Alle Releases →](https://github.com/runkids/skillshare/releases)
 
 ## Warum skillshare
 
@@ -123,6 +123,14 @@ nix profile add github:runkids/skillshare
 ```
 
 Aktualisiere mit `nix profile upgrade skillshare`. Erfordert Nix 2.30+ mit aktivierten Flakes; mit älterem Nix oder Lix verwende `nix profile install`. NixOS- und Home-Manager-Konfigurationen können das `overlays.default` des Flakes verwenden.
+
+### CLI: PyPI
+
+```bash
+uv tool install skillshare-cli
+```
+
+Oder `pipx install skillshare-cli` bzw. `pip install skillshare-cli`. Um skillshare ohne Installation auszuprobieren, führe `uvx --from skillshare-cli skillshare` aus. Aktualisiere mit deinem Installer, etwa `uv tool upgrade skillshare-cli` oder `pipx upgrade skillshare-cli`.
 
 ### GitHub Actions
 
@@ -300,7 +308,11 @@ make check  # format + lint + test
 
 ## Mitwirkende
 
-Danke an alle, die skillshare mitgestaltet haben. Die Liste findest du in der [englischen README](README.md#contributors).
+[Mitwirkende auf GitHub ansehen](https://github.com/runkids/skillshare/graphs/contributors)
+
+### Dank an die Community
+
+Danke für eure Fehlerberichte, Verbesserungsvorschläge und eure Hilfe beim Testen. [englischen README](README.md#community-thanks).
 
 ---
 

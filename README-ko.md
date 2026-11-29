@@ -5,7 +5,7 @@
 <h1 align="center" style="margin-top: 0.5rem; margin-bottom: 0.5rem;">skillshare</h1>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README-de.md">Deutsch</a> · <a href="README-es.md">Español</a> · <a href="README-fr.md">Français</a> · <a href="README-ja.md">日本語</a> · <a href="README-ko.md">한국어</a> · <a href="README-pt-BR.md">Português</a> · <a href="README-zh-CN.md">简体中文</a> · <a href="README-zh-TW.md">繁體中文</a>
+  <a href="README.md">English</a> · <a href="README-de.md">Deutsch</a> · <a href="README-es.md">Español</a> · <a href="README-fr.md">Français</a> · <a href="README-ja.md">日本語</a> · <a href="README-ko.md">한국어</a> · <a href="README-pt-BR.md">Português</a> · <a href="README-tr.md">Türkçe</a> · <a href="README-zh-CN.md">简体中文</a> · <a href="README-zh-TW.md">繁體中文</a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
   <a href="https://github.com/runkids/skillshare/releases"><img src="https://img.shields.io/github/v/release/runkids/skillshare" alt="Release"></a>
   <a href="https://github.com/runkids/skillshare/releases"><img src="https://img.shields.io/github/downloads/runkids/skillshare/total" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue" alt="Platform">
-  <a href="https://deepwiki.com/runkids/skillshare"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+  <a href="https://deepwiki.com/runkids/skillshare"><img src="https://img.shields.io/badge/Ask-DeepWiki-blue" alt="Ask DeepWiki"></a>
 </p>
 
 <p align="center">
@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **최신 버전**: v0.30.11 — 대시보드에서 Pi 패키지를 공유하세요. Plugins 페이지의 「공유」는 이제 플러그인 다음에 Pi가 npm에서 설치한 패키지도 나열하고, `skillshare plugin add npm:<package> --target pi -g --no-tui`처럼 모두 추가하는 명령 하나를 복사합니다. 「대상에 있는 hook」 대화상자는 Antigravity와 Copilot hook도 가져오지 않고 편집하거나 제거할 수 있습니다. [플러그인 가이드 →](https://skillshare.runkids.cc/ko/docs/how-to/daily-tasks/sharing-plugins) · [변경 기록 →](https://skillshare.runkids.cc/changelog)
+> **최신 버전**: v0.34.0 — Herdr mod가 이제 plugin입니다. `herdr-app` 타깃으로 Herdr mod와 런처를 설치·업데이트·제거할 수 있고, mod의 패널을 현재 레이아웃의 복사본에 열 수 있으며, dashboard에서 여러 plugin을 한 번에 다룰 수 있습니다. `skillshare hooks sync NAME1 NAME2 --replace`로 충돌하는 네이티브 hooks 여러 개를 한 번에 넘겨받을 수 있고, 이름이 같은 skill 두 개도 모두 건너뛰지 않고 하나는 전체 경로 이름으로 sync됩니다. 커스텀 테마에 **Glass: Everywhere**, 배경 색조 6가지, 표면 옵션이 추가되었고, dashboard에서 Agent의 MCP 파일을 페이지 안에서 볼 수 있습니다. [Herdr 가이드 →](https://skillshare.runkids.cc/ko/docs/learn/with-herdr) · [변경 기록 →](https://skillshare.runkids.cc/changelog)
 
 ## skillshare를 쓰는 이유
 
@@ -123,6 +123,14 @@ nix profile add github:runkids/skillshare
 ```
 
 업데이트는 `nix profile upgrade skillshare`로 합니다. flakes가 활성화된 Nix 2.30 이상이 필요하며, 이전 Nix나 Lix에서는 `nix profile install`을 사용하세요. NixOS와 Home Manager 설정에서는 flake의 `overlays.default`를 사용할 수 있습니다.
+
+### CLI: PyPI
+
+```bash
+uv tool install skillshare-cli
+```
+
+`pipx install skillshare-cli` 또는 `pip install skillshare-cli`로도 설치할 수 있습니다. 설치하지 않고 써 보려면 `uvx --from skillshare-cli skillshare`를 실행하세요. 업데이트는 `uv tool upgrade skillshare-cli`나 `pipx upgrade skillshare-cli`처럼 사용한 설치 도구로 합니다.
 
 ### GitHub Actions
 
@@ -299,7 +307,11 @@ make check  # format + lint + test
 
 ## 기여자
 
-skillshare를 함께 만들어 주신 모든 분께 감사드립니다. 전체 명단은 [영문 README](README.md#contributors)에 있습니다.
+[GitHub에서 기여자 보기](https://github.com/runkids/skillshare/graphs/contributors)
+
+### 커뮤니티에 보내는 감사
+
+버그를 제보하고 개선을 제안하고 수정 사항을 테스트해 주신 모든 분께 감사드립니다. [영문 README](README.md#community-thanks)에 있습니다.
 
 ---
 

@@ -97,7 +97,7 @@ cursor
 | Renamed | 管理対象のエントリが以前の `target_naming` による名前のまま | `sync` が名前を変更する |
 | Local only, skill kept under old name | 現在の `target_naming` が付ける名前をローカルフォルダーが使っているため、Skill は以前の管理対象エントリのまま（`name (stays at old-name)` と表示） | フォルダーの名前を変えるか削除してから `sync` |
 | Local override | symlink ではなくローカルコピー（編集済みの copy mode コピーを含む） | `sync --force` で置き換え |
-| Orphan | マニフェストにあるが Source にない | `sync` が刈り取る |
+| Orphan | マニフェストにあるが Source にない。たどる Source リンクが利用できない間は、sync が何も刈り取らないため表示されない | `sync` が刈り取る |
 | Local only | Target のみに存在し、Source にない | `collect` でインポート |
 
 ## ファイル単位の詳細
@@ -137,6 +137,8 @@ claude
 
 `--stat` と `--patch` はどちらも `--no-tui`（プレーンテキスト出力）を暗黙的に指定します。
 
+copy モードのターゲットでは、ファイル単位の詳細に sync がコピーしないファイル（[`ignore`](/docs/reference/targets/configuration#ignore) またはそのデフォルトパターンに一致するもの）は含まれません。
+
 ## diff が示す内容
 
 ### merge mode の Target
@@ -160,6 +162,8 @@ copy mode を使う Target の場合:
 symlink mode を使う Target の場合:
 - symlink が正しい Source を指しているかを単純に確認する
 - 「in sync」を表示するか、誤った symlink について警告する
+
+merge mode または copy mode の Target でも、フォルダーが Source へのリンクのままであれば、同じ方法で確認されます。フォルダーが別のツールのリンク（dotfiles manager）である場合は、リンク先のディレクトリとして比較されます。そのリンクの行き先が存在しない場合、`diff` はすべての Skill を列挙する代わりに、その状態を報告します。
 
 ## ユースケース
 
