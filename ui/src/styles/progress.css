@@ -1,6 +1,6 @@
 @layer components {
-  /* Update progress: a bar on the status card, a light that sweeps the status text of the row being updated, and a pop when a row finishes.
-   Those two are the only things that keep moving; icons stay still. */
+  /* Update progress: a bar on the status card, a turning arc beside the status of each row under way, and a pop when a row finishes.
+   Beside those, only a hint's shimmer keeps moving; other icons stay still. */
   .ss-update-icon {
     width: 40px;
     height: 40px;
@@ -53,7 +53,9 @@
     transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1);
   }
   /* Nothing to count: the runner alone, at full strength. */
-  .ss-bar.indet::before {
+  /* With no count, or while one step settles several items at once and the count stands still, the runner shows at full strength. */
+  .ss-bar.indet::before,
+  .ss-bar.wait::before {
     width: 35%;
     opacity: 1;
   }
@@ -99,15 +101,27 @@
   .ss-barslot.shut:has(.indet) {
     transition-delay: 0.2s;
   }
-  /* A row status that is under way: a dot in the primary colour, no spinner. */
+  /* A row status that is under way: the turning arc in its markup takes the dot's place. */
   .ss-st.on {
     font-weight: 600;
+    color: var(--ink);
   }
   .ss-st.on::before {
-    background: var(--pri);
+    display: none;
+  }
+  /* Waiting its turn: a hollow dot, so it never reads as the row under way. */
+  .ss-st.wait {
+    color: var(--ink-3);
+  }
+  .ss-st.wait::before {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--ink-3);
   }
   .ss-r.dim .nm {
     color: var(--ink-3);
+  }
+  .ss-r.dim .ss-cat {
+    opacity: 0.55;
   }
   .ss-r.updating {
     background: var(--sunken);
@@ -126,6 +140,78 @@
   }
   .ss-pop {
     animation: ss-pop 0.32s cubic-bezier(0.22, 0.9, 0.24, 1);
+  }
+  /* CheckProgress.tsx: the Agents an update check asks. One still asking is greyed like a switched-off
+     Agent (.ss-btn .ss-one) under a turning arc; one that answered comes back and slides under the one
+     before it. The slide is a transform, so nothing beside it reflows. */
+  .ss-ask {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ss-ask > span {
+    position: relative;
+    display: inline-grid;
+    transform: translateX(var(--shift, 0px));
+    transition: transform 0.25s cubic-bezier(0.77, 0, 0.175, 1);
+  }
+  /* The text sits on the left in a right-to-left language, so the tiles slide the other way. */
+  [dir='rtl'] .ss-ask > span {
+    transform: translateX(calc(-1 * var(--shift, 0px)));
+  }
+  /* Round in every style, Playful's square tiles included, so the arc fits around the tile. */
+  .ss-ask .ss-at,
+  :root[data-theme='playful'] .ss-ask .ss-at {
+    border-radius: 99px;
+    box-shadow: 0 0 0 2px var(--bg);
+    transition:
+      filter 0.18s,
+      opacity 0.18s,
+      transform 0.18s cubic-bezier(0.23, 1, 0.32, 1);
+    /* PluginUpdateDialog.tsx: a plugin's Agents come back one after another. */
+    transition-delay: var(--d, 0s);
+  }
+  .ss-ask > [data-asking] .ss-at,
+  .ss-ask > [data-idle] .ss-at {
+    filter: grayscale(1);
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+  .ss-ask > span::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 99px;
+    border: 1.5px solid transparent;
+    border-top-color: var(--ink-3);
+    border-right-color: color-mix(in srgb, var(--ink-3) 30%, transparent);
+    opacity: 0;
+    transition: opacity 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+    animation: ss-turn 0.9s linear infinite;
+  }
+  .ss-ask > [data-asking]::after {
+    opacity: 1;
+  }
+  /* PluginUpdateDialog.tsx: a finished run keeps its bar, which fills, then turns green when every
+     plugin updated; only then does the tile turn and its check draw. */
+  .ss-barslot.keep.shut {
+    grid-template-rows: 1fr;
+  }
+  .ss-barslot.keep .ss-bar.end {
+    opacity: 1;
+  }
+  .ss-barslot.keep.ok .ss-bar > i {
+    background: var(--ok);
+    transition:
+      transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1),
+      background-color 0.25s ease-out 0.45s;
+  }
+  .ss-update-icon.after {
+    transition-delay: 0.45s;
+  }
+  .ss-update-icon.after .ss-draw path {
+    animation-duration: 0.4s;
+    animation-delay: 0.6s;
   }
   /* DrawnCheck.tsx: the check that ends a run draws itself once. */
   .ss-draw path {
@@ -169,6 +255,11 @@
     }
     to {
       background: transparent;
+    }
+  }
+  @keyframes ss-turn {
+    to {
+      transform: rotate(360deg);
     }
   }
   @keyframes ss-pop {
@@ -251,8 +342,16 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .ss-r.flash,
-    .ss-pop {
+    .ss-pop,
+    .ss-ask > span::after {
       animation: none;
+    }
+    /* Agents answer without moving: only their colour comes back. */
+    .ss-ask > span {
+      transition: none;
+    }
+    .ss-ask .ss-at {
+      transition-property: filter, opacity;
     }
     .ss-shimmer {
       background: none;
@@ -279,8 +378,13 @@
     .ss-btn .ss-one {
       transform: none;
     }
+    /* The tile of a finished update turns at once. */
+    .ss-update-icon.after {
+      transition-delay: 0s;
+    }
     /* .grow and .grow.shut set their own transitions, so they are named to outrank them. */
     .ss-bar > i,
+    .ss-barslot.keep.ok .ss-bar > i,
     .ss-prog i,
     .ss-collapse,
     .ss-collapse.grow,
@@ -348,7 +452,9 @@
   /* Sync's tint fades in when work is pending and out once it is done. A tint this large needs the
      time to read as a change of colour; at the height animation's 0.25s it reads as a blink. */
   .ss-syncbox {
-    transition: background-color 0.4s ease;
+    transition:
+      background-color 0.4s ease,
+      border-color 0.4s ease;
   }
   /* An Agent ticked in an open fold joins the pill's stack with .ss-one's small pop. Rows load
      folded, so the page's first paint stays still. */
@@ -369,5 +475,17 @@
         transform: scale(0.85);
       }
     }
+  }
+}
+
+/* On a dark page a tint the size of the box turns brown. There the box keeps its own surface, glass
+   included, and only its edge takes the warning colour. A utility otherwise wins over the component layer. */
+@layer utilities {
+  :root.dark .ss-syncbox.bg-warn-bg {
+    background: var(--surface);
+    border-color: color-mix(in oklab, var(--warn) 45%, transparent);
+  }
+  :root[data-glass='surfaces']:not([data-theme='playful']).dark .ss-syncbox.bg-warn-bg {
+    background: none;
   }
 }

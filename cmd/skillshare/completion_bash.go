@@ -32,7 +32,7 @@ _skillshare() {
 
     # Per-command flags
     local init_flags="--source -s --remote --copy-from -c --no-copy --targets -t --all-targets --no-targets --mode -m --git --no-git --git-root --skill --no-skill --discover -d --select --subdir --visible --config --dry-run -n --help -h"
-    local install_flags="--name --force -f --update -u --dry-run -n --skip-audit --audit-verbose --audit-threshold --threshold -T --branch -b --track -t --kind --agent -a --skill -s --exclude --into --all --yes -y --json --help -h"
+    local install_flags="--name --force -f --update -u --dry-run -n --skip-audit --audit-verbose --audit-threshold --threshold -T --branch -b --track -t --kind --agent -a --skill -s --exclude --into --all --yes -y --frozen --json --help -h"
     local uninstall_flags="--all --force -f --dry-run -n --json --group -G --help -h"
     local link_flags="--name --enable --help -h"
     local unlink_flags="--help -h"
@@ -54,7 +54,7 @@ _skillshare() {
     local target_flags="--json --no-tui --help -h --mode -m --agent-mode --target-naming --add-include --add-exclude --remove-include --remove-exclude --add-agent-include --add-agent-exclude --remove-agent-include --remove-agent-exclude --agent --config-dir --cli --skills --no-skills --dry-run"
     local target_remove_flags="--all -a --dry-run -n"
     local upgrade_flags="--dry-run -n --force -f --skill --cli --help -h"
-    local update_flags="--all -a --dry-run -n --force -f --merge --skip-audit --audit-threshold --threshold -T --diff --audit-verbose --prune --json --group -G --help -h"
+    local update_flags="--all -a --dry-run -n --force -f --merge --skip-audit --audit-threshold --threshold -T --diff --audit-verbose --prune --discover --json --group -G --help -h"
     local check_flags="--json --diff --exit-code --all --group -G --help -h"
     local new_flags="--pattern -P --dry-run -n --help -h"
     local search_flags="--json --list -l --hub --limit -n --help -h"
@@ -108,7 +108,7 @@ _skillshare() {
     # End project command
 
     if [[ "${cmd}" == mcp && ( "${prev}" == --target || "${prev}" == --from ) ]]; then
-        COMPREPLY=($(compgen -W "claude codex cursor vscode opencode kilocode grok antigravity amp claude-desktop cline copilot factory gemini goose hermes junie kiro lmstudio warp windsurf pi omp" -- "${cur}"))
+        COMPREPLY=($(compgen -W "claude codex cursor vscode opencode kilocode grok antigravity amp claude-desktop cline copilot factory gemini goose hermes junie kiro lmstudio openclaw warp windsurf pi omp" -- "${cur}"))
         return
     fi
     if [[ "${cmd}" == target && "${prev}" == --agent ]]; then
@@ -282,7 +282,7 @@ _skillshare() {
         move)       COMPREPLY=($(compgen -W "${move_flags} ${global_flags}" -- "${cur}")) ;;
         list)       COMPREPLY=($(compgen -W "${list_flags} ${global_flags}" -- "${cur}")) ;;
         sync)       COMPREPLY=($(compgen -W "${sync_flags} ${global_flags}" -- "${cur}")) ;;
-        plugin)     COMPREPLY=($(compgen -W "add discover import unimport list inspect sync check update enable disable remove --target --from --plugin --name --source-ref --entry --revision --all -a --dry-run -n --json --no-tui --help -h ${global_flags}" -- "${cur}")) ;;
+        plugin)     COMPREPLY=($(compgen -W "add discover import unimport list inspect sync check update enable disable remove prune --target --from --plugin --name --source-ref --entry --place --no-place --revision --all -a --dry-run -n --json --no-tui --help -h ${global_flags}" -- "${cur}")) ;;
         mcp)        COMPREPLY=($(compgen -W "add check edit import list remove restore serve ${mcp_flags} ${global_flags}" -- "${cur}")) ;;
         status)     COMPREPLY=($(compgen -W "${status_flags} ${global_flags}" -- "${cur}")) ;;
         hooks)      COMPREPLY=($(compgen -W "add disable edit enable import list remove restore sync ${hooks_flags} ${global_flags}" -- "${cur}")) ;;

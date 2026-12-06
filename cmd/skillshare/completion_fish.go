@@ -65,13 +65,15 @@ complete -c skillshare -n __fish_skillshare_no_subcommand -a list -d 'List insta
 complete -c skillshare -n __fish_skillshare_no_subcommand -a search -d 'Search or browse GitHub for skills'
 complete -c skillshare -n __fish_skillshare_no_subcommand -a sync -d 'Sync skills/agents/extras/MCP to targets'
 complete -c skillshare -n __fish_skillshare_no_subcommand -a plugin -d 'Manage complete native plugins'
-complete -c skillshare -n '__fish_skillshare_using_command plugin' -a 'add discover import unimport list inspect sync check update enable disable remove'
+complete -c skillshare -n '__fish_skillshare_using_command plugin' -a 'add discover import unimport list inspect sync check update enable disable remove prune'
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l target -r -a 'claude codex cursor antigravity agy antigravity-cli copilot grok kimi hermes devin pi opencode omp herdr-app' -d 'Plugin target'
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l from -r -a 'claude codex cursor antigravity agy antigravity-cli copilot grok kimi hermes devin pi opencode omp' -d 'Plugin target'
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l plugin -r
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l name -r
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l source-ref -r
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l entry -r
+complete -c skillshare -n '__fish_skillshare_using_command plugin' -l place -d 'Require adding the Herdr mod panel to the current layout'
+complete -c skillshare -n '__fish_skillshare_using_command plugin' -l no-place -d 'Install a Herdr mod without changing the layout'
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l revision -r
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l all -s a -d 'Update all managed plugins (update only)'
 complete -c skillshare -n '__fish_skillshare_using_command plugin' -l dry-run -s n
@@ -92,8 +94,8 @@ complete -c skillshare -n '__fish_skillshare_using_command mcp' -l tls-key -r -F
 complete -c skillshare -n '__fish_skillshare_using_command mcp' -l http-allow-insecure -d 'serve --http: allow plain HTTP on a trusted private network'
 complete -c skillshare -n '__fish_skillshare_using_command mcp' -l check -d 'serve: list skipped skills without serving'
 complete -c skillshare -n '__fish_skillshare_using_command mcp' -l url -r -d 'MCP endpoint'
-complete -c skillshare -n '__fish_skillshare_using_command mcp' -l target -r -a 'claude codex cursor vscode opencode kilocode grok antigravity amp claude-desktop cline copilot factory gemini goose hermes junie kiro lmstudio warp windsurf pi omp' -d 'Receiving client'
-complete -c skillshare -n '__fish_skillshare_using_command mcp' -l from -r -a 'claude codex cursor vscode opencode kilocode grok antigravity amp claude-desktop cline copilot factory gemini goose hermes junie kiro lmstudio warp windsurf pi omp' -d 'Import client'
+complete -c skillshare -n '__fish_skillshare_using_command mcp' -l target -r -a 'claude codex cursor vscode opencode kilocode grok antigravity amp claude-desktop cline copilot factory gemini goose hermes junie kiro lmstudio openclaw warp windsurf pi omp' -d 'Receiving client'
+complete -c skillshare -n '__fish_skillshare_using_command mcp' -l from -r -a 'claude codex cursor vscode opencode kilocode grok antigravity amp claude-desktop cline copilot factory gemini goose hermes junie kiro lmstudio openclaw warp windsurf pi omp' -d 'Import client'
 complete -c skillshare -n '__fish_skillshare_using_command mcp' -l file -r -F -d 'Import file'
 complete -c skillshare -n '__fish_skillshare_using_command mcp' -l sync -d 'Sync after saving'
 complete -c skillshare -n '__fish_skillshare_using_command mcp' -l replace -d 'Replace an existing entry'
@@ -176,6 +178,7 @@ complete -c skillshare -n '__fish_skillshare_using_command install' -l name -r -
 complete -c skillshare -n '__fish_skillshare_using_command install' -l force -s f -d 'Overwrite existing'
 complete -c skillshare -n '__fish_skillshare_using_command install' -l update -s u -d 'Update if exists'
 complete -c skillshare -n '__fish_skillshare_using_command install' -l dry-run -s n -d 'Preview changes'
+complete -c skillshare -n '__fish_skillshare_using_command install' -l frozen -d 'Fail unless skills match the lockfile'
 complete -c skillshare -n '__fish_skillshare_using_command install' -l skip-audit -d 'Skip security audit'
 complete -c skillshare -n '__fish_skillshare_using_command install' -l audit-verbose -d 'Verbose audit output'
 complete -c skillshare -n '__fish_skillshare_using_command install' -l audit-threshold -r -a 'low medium high critical' -d 'Set audit threshold'
@@ -346,6 +349,7 @@ complete -c skillshare -n '__fish_skillshare_using_command update' -l threshold 
 complete -c skillshare -n '__fish_skillshare_using_command update' -l diff -d 'Show changes'
 complete -c skillshare -n '__fish_skillshare_using_command update' -l audit-verbose -d 'Verbose audit output'
 complete -c skillshare -n '__fish_skillshare_using_command update' -l prune -d 'Prune items'
+complete -c skillshare -n '__fish_skillshare_using_command update' -l discover -d 'Also install skills added upstream'
 complete -c skillshare -n '__fish_skillshare_using_command update' -l json -d 'JSON output'
 complete -c skillshare -n '__fish_skillshare_using_command update' -l group -s G -r -d 'Update by group'
 complete -c skillshare -n '__fish_skillshare_using_command update' -l help -s h -d 'Show help'

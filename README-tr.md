@@ -48,7 +48,7 @@
 </p>
 
 > [!NOTE]
-> **Son sürüm**: v0.34.0 — Herdr modları artık birer plugin: `herdr-app` hedefi Herdr modlarını ve başlatıcılarını kurar, günceller ve kaldırır; bir modun paneli mevcut düzeninizin bir kopyasında açılabilir ve kontrol paneli birden fazla plugin üzerinde aynı anda işlem yapar. `skillshare hooks sync NAME1 NAME2 --replace` çakışan birden fazla yerel hook'u tek seferde devralır; aynı ada sahip iki skill de artık atlanmak yerine senkronize edilir, biri tam yol adıyla. Özel tema **Glass: Everywhere**, altı yeni arka plan tonu ve yüzey seçenekleri ekler; kontrol paneli bir Agent'ın MCP dosyasını sayfada gösterebilir. [Herdr kılavuzu →](https://skillshare.runkids.cc/docs/learn/with-herdr) · [Tüm sürümler →](https://github.com/runkids/skillshare/releases)
+> **Son sürüm**: v0.37.1 — `skillshare plugin prune --target omp`, önceki güncellemelerin geride bıraktığı ve artık hiçbir şeyin kullanmadığı Oh My Pi marketplace'lerini ve önbelleğini kaldırıyor; bir OMP güncellemesi artık eskisini kaldırmadan önce yeni sürümü indiriyor, böylece indirme başarısız olursa plugin kurulu kalıyor. `update`, kaydettiği dalın dışında bir dalda checkout edilmiş takip edilen bir repoyu içine merge etmek yerine atlıyor; `plugin enable` ve `disable`, plugin'in bağlantısı olmayan bir hedefte başarısız oluyor; bir plugin'in betiklerinin bıraktığı Python `__pycache__` klasörleri artık sync'i engellemiyor. [plugin başvurusu →](https://skillshare.runkids.cc/docs/reference/commands/plugin) · [Tüm sürümler →](https://github.com/runkids/skillshare/releases)
 
 ## Neden skillshare
 

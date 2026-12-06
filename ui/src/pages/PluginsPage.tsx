@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ChevronRight,
+  ArrowRightLeft,
+  CircleArrowUp,
   Download,
   FolderOpen,
   Package,
+  PanelRight,
   Pause,
   Play,
   Plus,
@@ -16,12 +18,15 @@ import {
 } from 'lucide-react';
 import {
   byPlugin,
+  manageableTargets,
   piShareCommand,
+  shareAgent,
   pluginShareCommand,
   pluginsApi,
   targetMap,
   type PluginTarget,
   type PluginInventory,
+  type PluginPlan,
 } from '../api/plugins';
 import AgentTile from '../components/AgentTile';
 import Button from '../components/Button';
@@ -32,6 +37,7 @@ import EmptyState from '../components/EmptyState';
 import IconButton from '../components/IconButton';
 import PageHeader from '../components/PageHeader';
 import { PageSkeleton } from '../components/Skeleton';
+import SourcePathButton from '../components/SourcePathButton';
 import { SkillContextMenu, type ContextMenuItem } from '../components/TargetMenu';
 import { Select } from '../components/Select';
 import Spinner from '../components/Spinner';
@@ -41,6 +47,8 @@ import PluginFilesDialog from '../components/plugins/PluginFilesDialog';
 import PluginShareDialog from '../components/plugins/PluginShareDialog';
 import PluginUpdateDialog from '../components/plugins/PluginUpdateDialog';
 import PluginAgents from '../components/plugins/PluginAgents';
+import CheckProgress from '../components/plugins/CheckProgress';
+import DrawnCheck from '../components/DrawnCheck';
 import { keyedMessage, keyedText, outcomeStatus } from '../components/plugins/outcomeText';
 import {
   bulkActions,
@@ -63,6 +71,27 @@ import ConfirmDialog from '../components/ConfirmDialog';
 /** The selection bar's `working` key: a package name has no `:`, so no row's key matches it. */
 const BULK = ':bulk';
 
+/** Preview notes for a Herdr placement: a mod's dock or the Skillshare panel goes into the
+ * layout in use, a new clone of one of Herdr's own layouts, or the clone made earlier. */
+const HERDR_PREVIEW = {
+  dock: {
+    edit: 'plugins.herdrDockPreview',
+    clone: 'plugins.herdrDockClonePreview',
+    switch: 'plugins.herdrDockReusePreview',
+  },
+  panel: {
+    edit: 'plugins.herdrPanelPreview',
+    clone: 'plugins.herdrPanelClonePreview',
+    switch: 'plugins.herdrPanelReusePreview',
+  },
+} as const;
+
+function herdrPreviewKey(plan: NonNullable<PluginPlan['herdrPanel']>) {
+  const keys = HERDR_PREVIEW[plan.mod ? 'dock' : 'panel'];
+  if (plan.clone) return keys.clone;
+  return plan.switch ? keys.switch : keys.edit;
+}
+
 export default function PluginsPage() {
   const t = useT();
   const cache = useQueryClient();
@@ -72,7 +101,15 @@ export default function PluginsPage() {
     queryKey: queryKeys.pluginPackages,
     queryFn: () => pluginsApi.list(false),
   });
-  const full = useQuery({ queryKey: queryKeys.plugins, queryFn: () => pluginsApi.list() });
+  // The Agents panel shows each Agent as it answers; the rest of the page waits for all of them.
+  const [answered, setAnswered] = useState<Record<string, PluginInventory['hosts'][number]>>({});
+  const full = useQuery({
+    queryKey: queryKeys.plugins,
+    queryFn: ({ signal }) => {
+      setAnswered({});
+      return pluginsApi.hosts((h) => setAnswered((prev) => ({ ...prev, [h.target]: h })), signal);
+    },
+  });
   const hostsReady = !!full.data;
   const hostsSlow = useSlow(!hostsReady, 10000);
   const base = full.data ?? quick.data;
@@ -151,6 +188,16 @@ export default function PluginsPage() {
     },
   });
   const [updating, setUpdating] = useState(false);
+  // A check the user started that found nothing to update or look at says so on its button for a
+  // moment; anything else opens the update dialog. A later check or update found takes the button back.
+  const [allCurrent, setAllCurrent] = useState(false);
+  // The last check left imports unchecked, which their own Agents check.
+  const [importsLeft, setImportsLeft] = useState(false);
+  useEffect(() => {
+    if (!allCurrent) return;
+    const id = setTimeout(() => setAllCurrent(false), 2500);
+    return () => clearTimeout(id);
+  }, [allCurrent]);
   // A change with no Agent is to Skillshare itself: the plugin was only added to it, or removed from it.
   const agentLabel = (target: string) =>
     pluginTargets[target]?.label ?? (target || t('plugins.skillshareOnly'));
@@ -187,17 +234,20 @@ export default function PluginsPage() {
         [pack.source, ...bound.flatMap((b) => [b?.source, b?.id])].find((s) =>
           s?.startsWith('npm:'),
         ) ?? '';
+      // A package only Oh My Pi has is shared to Oh My Pi; Pi installs any other.
+      const target = shareAgent(data?.targetDefinitions, Object.keys(pack.bindings));
       return {
         name,
         pi: true,
         command: piShareCommand(name, npm, true),
-        quiet: `${piShareCommand(name, npm, false)} --no-tui`,
+        quiet: `${piShareCommand(name, npm, false, target)} --no-tui`,
       };
     })
     .filter((p) => p.command)
     .sort((a, b) => Number(a.pi) - Number(b.pi));
   const pending = todo.length;
   const updatable = pendingUpdates.length;
+  const showCurrent = allCurrent && updatable === 0;
   const actionTone = (action: string) =>
     action === 'blocked' ? 'bad' : action === 'noop' ? '' : action === 'skip' ? 'warn' : 'inf';
   // Not every Agent can be updated from here, and a deselected one has nothing installed; the preview names the ones that are.
@@ -212,6 +262,8 @@ export default function PluginsPage() {
     const bindings = data?.packages[name]?.bindings ?? {};
     const source = Object.values(bindings).find((b) => b?.source)?.source;
     const updatable = updatableTargets(name);
+    const manageable = data ? manageableTargets(data, name) : [];
+    const herdr = bindings['herdr-app'];
     setMenu({
       x: r.left,
       y: r.bottom + 4,
@@ -219,7 +271,7 @@ export default function PluginsPage() {
         {
           key: 'sync',
           label: t('plugins.syncOne'),
-          icon: <ChevronRight size={14} />,
+          icon: <RefreshCw size={14} />,
           onSelect: () => begin({ action: 'sync', name }, name),
         },
         ...(updatable.length > 0
@@ -227,8 +279,42 @@ export default function PluginsPage() {
               {
                 key: 'update',
                 label: t('plugins.updateLatest'),
-                icon: <RefreshCw size={14} />,
+                icon: <CircleArrowUp size={14} />,
                 onSelect: () => begin({ action: 'update', name, targets: updatable }, name),
+              },
+            ]
+          : []),
+        ...(manageable.length > 0
+          ? [
+              {
+                key: 'manage',
+                label: t('plugins.manage'),
+                description: manageable.map(agentLabel).join(', '),
+                icon: <ArrowRightLeft size={14} />,
+                onSelect: () => begin({ action: 'manage', name, targets: manageable }, name),
+              },
+            ]
+          : []),
+        // Adding the mod again from where it came from keeps its files and adds only the panel.
+        ...(herdr?.herdrPanelMissing
+          ? [
+              {
+                key: 'herdr-panel',
+                label: t('plugins.showHerdrPanel'),
+                icon: <PanelRight size={14} />,
+                onSelect: () =>
+                  begin(
+                    {
+                      action: 'add',
+                      name,
+                      source: herdr.source,
+                      sourceRef: herdr.sourceRef,
+                      plugin: herdr.plugin,
+                      targets: ['herdr-app'],
+                      herdrAuto: true,
+                    },
+                    name,
+                  ),
               },
             ]
           : []),
@@ -278,7 +364,7 @@ export default function PluginsPage() {
               {
                 key: 'update',
                 label: t('plugins.groupUpdate'),
-                icon: <RefreshCw size={14} />,
+                icon: <CircleArrowUp size={14} />,
                 // The batch shows its progress and failures in the update dialog.
                 onSelect: () => {
                   setUpdating(true);
@@ -435,16 +521,15 @@ export default function PluginsPage() {
                 disabled={busy}
                 onClick={() => begin({ action: 'sync' }, 'sync')}
               >
-                {t('plugins.sync')}
-                {/* The spinner takes the arrow's place. Button's loading puts one before the label, which
-                    pushes the centred label aside for as long as the preview takes. */}
+                {/* The spinner takes the icon's place, so the label does not shift while the preview loads. */}
                 {working === 'sync' ? (
                   <span className="grid size-[15px] place-items-center" aria-hidden="true">
                     <span className="spin animate-spin" />
                   </span>
                 ) : (
-                  <ChevronRight size={15} />
+                  <RefreshCw size={15} />
                 )}
+                {t('plugins.sync')}
               </Button>
               <p className="text-xs leading-normal text-ink-2">{t('plugins.syncHint')}</p>
             </>
@@ -507,10 +592,11 @@ export default function PluginsPage() {
       )}
       <PluginAgents
         inventory={data}
+        answered={answered}
         ready={hostsReady}
         refreshing={full.isFetching}
         disabled={busy}
-        onRefresh={refresh}
+        onRefresh={() => void invalidate(cache, 'pluginAgentsRefreshed')}
       />
     </>
   );
@@ -522,7 +608,14 @@ export default function PluginsPage() {
         subtitle={t('plugins.subtitle')}
         actions={
           <>
-            {shareable.length > 0 && (
+            {!checking && base?.configPath && (
+              <SourcePathButton
+                path={base.configPath}
+                configPath={base.configPath}
+                section="plugins"
+              />
+            )}
+            {!checking && shareable.length > 0 && (
               <Button
                 variant="ghost"
                 disabled={busy}
@@ -534,29 +627,44 @@ export default function PluginsPage() {
             )}
             {packages.length > 0 &&
               (checking ? (
-                <span className="flex items-center gap-1.5 px-3 text-[13px] text-ink-3">
-                  <Spinner size="sm" />
-                  {t('plugins.checkingUpdates')}
-                  {checkProgress.total > 0 && (
-                    <span className="tabular-nums">
-                      {checkProgress.done}/{checkProgress.total}
-                    </span>
-                  )}
-                </span>
+                <CheckProgress progress={checkProgress} label={agentLabel} />
               ) : (
                 <Button
                   variant="ghost"
                   disabled={busy}
-                  onClick={() =>
-                    updatable > 0
-                      ? setUpdating(true)
-                      : void check().then((ok) => ok && setUpdating(true))
+                  title={
+                    showCurrent
+                      ? importsLeft
+                        ? t('plugins.note.nativeCheck')
+                        : t('plugins.updateDialog.justChecked')
+                      : undefined
                   }
+                  onClick={() => {
+                    setAllCurrent(false);
+                    if (updatable > 0) setUpdating(true);
+                    else
+                      void check().then((found) => {
+                        if (found === 'review') return setUpdating(true);
+                        setImportsLeft(found === 'imported');
+                        setAllCurrent(found === 'current' || found === 'imported');
+                      });
+                  }}
                 >
-                  <RefreshCw size={15} />
-                  {updatable > 0
-                    ? t(plural('plugins.updateCount', updatable), { count: updatable })
-                    : t('plugins.check')}
+                  {showCurrent ? (
+                    <>
+                      <span className="inline-flex text-ok">
+                        <DrawnCheck size={15} />
+                      </span>
+                      {importsLeft ? t('plugins.importsUnchecked') : t('plugins.allCurrent')}
+                    </>
+                  ) : (
+                    <>
+                      {updatable > 0 ? <CircleArrowUp size={15} /> : <RefreshCw size={15} />}
+                      {updatable > 0
+                        ? t(plural('plugins.updateCount', updatable), { count: updatable })
+                        : t('plugins.check')}
+                    </>
+                  )}
                 </Button>
               ))}
             {addActions}
@@ -575,7 +683,7 @@ export default function PluginsPage() {
           {/* Room below the last row for the selection bar, which floats over the page's foot. */}
           <div className={`flex flex-col gap-7 ${ticked.length > 0 ? 'pb-12' : ''}`}>
             {(packages.length === 0 || plugins.length > 0) && (
-              <section aria-labelledby="plugins-managed-title" className="flex flex-col gap-3">
+              <section aria-labelledby="plugins-managed-title" className="flex flex-col">
                 <div className="ss-sec">
                   <h2 id="plugins-managed-title">{t('plugins.managedTitle')}</h2>
                   <span className="ss-cnt">{plugins.length}</span>
@@ -594,7 +702,7 @@ export default function PluginsPage() {
               </section>
             )}
             {herdrPackages.length > 0 && (
-              <section aria-labelledby="plugins-herdr-title" className="flex flex-col gap-3">
+              <section aria-labelledby="plugins-herdr-title" className="flex flex-col">
                 <div className="ss-sec">
                   <h2 id="plugins-herdr-title">{t('plugins.herdrTitle')}</h2>
                   <span className="ss-cnt">{herdrPackages.length}</span>
@@ -604,7 +712,7 @@ export default function PluginsPage() {
               </section>
             )}
             {piPackages.length > 0 && (
-              <section aria-labelledby="plugins-pi-title" className="flex flex-col gap-3">
+              <section aria-labelledby="plugins-pi-title" className="flex flex-col">
                 <div className="ss-sec">
                   <h2 id="plugins-pi-title">{t('plugins.piTitle')}</h2>
                   <span className="ss-cnt">{piPackages.length}</span>
@@ -694,7 +802,7 @@ export default function PluginsPage() {
               setSelected(new Set());
             }}
           >
-            <RefreshCw size={15} />
+            <CircleArrowUp size={15} />
             {t('plugins.updateLatest')}
           </Button>
           <Button
@@ -738,6 +846,11 @@ export default function PluginsPage() {
           busy={busy}
           isPi={isPi}
           onUpdate={(picks) => void updateMany(picks)}
+          onManage={(name, target) => {
+            setUpdating(false);
+            closeBatch();
+            begin({ action: 'manage', name, targets: [target] }, name);
+          }}
           onStop={stopBatch}
           onClose={() => {
             setUpdating(false);
@@ -969,13 +1082,24 @@ export default function PluginsPage() {
                   ))}
                 </div>
               )}
+              {review?.request.action === 'manage' && (
+                <p className="text-[13px] text-ink-2">
+                  {t('plugins.manageNote', {
+                    agents: (review.request.targets ?? []).map(agentLabel).join(', '),
+                  })}
+                </p>
+              )}
               {review?.plan.herdrPanel ? (
                 <p className="ss-note info">
-                  {t(
-                    review.plan.herdrPanel.mod
-                      ? 'plugins.herdrDockPreview'
-                      : 'plugins.herdrPanelPreview',
-                    review.plan.herdrPanel,
+                  {t(herdrPreviewKey(review.plan.herdrPanel), review.plan.herdrPanel)}
+                </p>
+              ) : review?.plan.herdrNote ? (
+                <p className="ss-note warn">
+                  {keyedText(
+                    t,
+                    review.plan.herdrNoteKey,
+                    review.plan.herdrNote,
+                    review.plan.herdrNoteArgs,
                   )}
                 </p>
               ) : (

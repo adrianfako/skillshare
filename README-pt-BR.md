@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **Versão mais recente**: v0.34.0 — Mods do Herdr agora são plugins: o destino `herdr-app` instala, atualiza e remove mods e launchers do Herdr, o painel de um mod pode abrir numa cópia do seu layout atual, e o dashboard age sobre vários plugins de uma vez. `skillshare hooks sync NAME1 NAME2 --replace` assume vários hooks nativos em conflito de uma só vez, e duas skills com o mesmo nome passam a sincronizar as duas, uma com o nome do caminho completo, em vez de ambas serem puladas. O tema personalizado ganha **Glass: Everywhere**, mais seis tons de fundo e opções de superfície, e o dashboard pode mostrar na página o arquivo MCP de um Agent. [Guia do Herdr →](https://skillshare.runkids.cc/docs/learn/with-herdr) · [Todas as versões →](https://github.com/runkids/skillshare/releases)
+> **Versão mais recente**: v0.37.1 — `skillshare plugin prune --target omp` remove os marketplaces e o cache do Oh My Pi que atualizações anteriores deixaram para trás e que nada mais usa, e uma atualização do OMP agora baixa a nova versão antes de remover a antiga, então um download com falha mantém o plugin instalado. `update` pula um repositório rastreado com outro branch em checkout que não o registrado em vez de fazer merge nele, `plugin enable` e `disable` falham para um destino em que o plugin não tem vínculo, e as pastas `__pycache__` do Python que os scripts de um plugin deixam não bloqueiam mais o sync. [Referência do plugin →](https://skillshare.runkids.cc/docs/reference/commands/plugin) · [Todas as versões →](https://github.com/runkids/skillshare/releases)
 
 ## Por que skillshare
 

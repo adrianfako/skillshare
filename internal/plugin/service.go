@@ -12,6 +12,12 @@ import (
 	"strings"
 )
 
+// herdrPlaceable reports whether a request adds one mod to Herdr app only, the
+// only add that can also put the mod's panel into Herdr's layout.
+func herdrPlaceable(r Request) bool {
+	return r.Action == "add" && r.Entry == "" && len(r.Plugins) == 0 && !isNpmSource(r.Source) && slices.Equal(r.Targets, []string{"herdr-app"})
+}
+
 func hash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
 
 func (s *Service) managedRoot() string {
@@ -34,6 +40,9 @@ func updateCandidate(d *Discovery, name, agent string) (*Candidate, error) {
 			continue
 		}
 		if candidate.Problem != "" || !slices.Contains(candidate.Targets, agent) {
+			if problem := candidate.TargetInfo[agent].Problem; problem != "" {
+				return &candidate, fmt.Errorf("Updated source no longer provides a compatible native plugin: %s", problem)
+			}
 			return &candidate, fmt.Errorf("Updated source no longer provides a compatible native plugin")
 		}
 		return &candidate, nil
@@ -43,7 +52,7 @@ func updateCandidate(d *Discovery, name, agent string) (*Candidate, error) {
 
 func (s *Service) validate(r Request) error {
 	switch r.Action {
-	case "add", "import", "unimport", "sync", "remove", "update", "check", "enable", "disable":
+	case "add", "import", "unimport", "manage", "sync", "remove", "update", "check", "enable", "disable":
 	default:
 		return fmt.Errorf("unknown plugin action %q", r.Action)
 	}
@@ -104,18 +113,25 @@ func (s *Service) validate(r Request) error {
 	if r.Action == "add" && r.Source == "" {
 		return fmt.Errorf("add requires a source")
 	}
-	if r.HerdrPanel && (r.Action != "add" || r.Entry != "" || isNpmSource(r.Source) || !slices.Equal(r.Targets, []string{"herdr-app"})) {
+	if r.HerdrPanel && !herdrPlaceable(r) {
 		return fmt.Errorf("Herdr layout placement requires adding one mod to Herdr app")
 	}
 	if r.Action == "add" && isNpmSource(r.Source) {
 		if !validNpmSource(r.Source) {
 			return fmt.Errorf("invalid npm source; use npm:<package> or npm:<package>@<version>")
 		}
-		if r.SourceRef != "" || r.Entry != "" || r.Plugin != "" {
+		// OMP installs a plugin from the package's tarball, so a selector chooses among several.
+		omp := slices.ContainsFunc(r.Targets, func(t string) bool { return s.agentOf(t) == "omp" })
+		if r.SourceRef != "" || r.Entry != "" || r.Plugin != "" && !omp {
 			return fmt.Errorf("an npm source takes no source ref, entry or plugin selector")
 		}
 		if len(r.Targets) == 0 {
-			return fmt.Errorf("npm packages are installed by Pi; choose a Pi target")
+			return fmt.Errorf("npm packages are installed by Pi or Oh My Pi; choose one of their targets")
+		}
+		if omp {
+			if err := ompNpmSpecError(r.Source); err != nil {
+				return err
+			}
 		}
 	}
 	if r.Action == "import" && s.agentOf(r.From) == "omp" && !validID(r.Plugin) && ompPackageName.MatchString(r.Plugin) {
@@ -138,11 +154,14 @@ func (s *Service) validate(r Request) error {
 	if r.Action == "update" && r.Name == "" && !r.All {
 		return fmt.Errorf("update requires a package name or --all")
 	}
-	if (r.Action == "unimport" || r.Action == "remove" || r.Action == "enable" || r.Action == "disable") && r.Name == "" && len(r.Names) == 0 {
+	if (r.Action == "unimport" || r.Action == "manage" || r.Action == "remove" || r.Action == "enable" || r.Action == "disable") && r.Name == "" && len(r.Names) == 0 {
 		return fmt.Errorf("%s requires a package name", r.Action)
 	}
 	if r.Action == "unimport" && len(r.Targets) == 0 {
 		return agentError{key: "plugins.error.unimportTargetRequired", message: "unimport requires --target to select a local import receipt"}
+	}
+	if r.Action == "manage" && len(r.Targets) == 0 {
+		return agentError{key: "plugins.error.manageTargetRequired", message: "manage requires a target to select a local import"}
 	}
 	return nil
 }
@@ -192,6 +211,14 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 		own = append(own, r.Name)
 	}
 	s.adoptLegacy(d, host, own...)
+	// A source replacement previews its install as if the binding it replaces were already
+	// cleaned up. adoptLegacy recomposes the packages, so the mark is set after it.
+	if r.replacing != "" {
+		if b, ok := d.packages[r.Name].Bindings[r.replacing]; ok {
+			b.Cleanup = true
+			d.packages[r.Name].Bindings[r.replacing] = b
+		}
+	}
 	// ownMarket reports whether the marketplace Skillshare registered for b is still in place.
 	ownMarket := func(target string, b Binding) bool {
 		_, market, _ := strings.Cut(b.ID, "@")
@@ -225,7 +252,20 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 		}
 		return Installed{}, false
 	}
-	if r.Action == "add" && isNpmSource(r.Source) {
+	// Pi downloads an npm package itself; OMP installs the copy Skillshare downloads and lists,
+	// through the generic source path below.
+	addTargets := r.Targets
+	npmAdd := r.Action == "add" && isNpmSource(r.Source)
+	if npmAdd {
+		var piTargets []string
+		addTargets = nil
+		for _, target := range r.Targets {
+			if s.agentOf(target) == "omp" {
+				addTargets = append(addTargets, target)
+			} else {
+				piTargets = append(piTargets, target)
+			}
+		}
 		name := r.Name
 		if name == "" {
 			if name = logicalName(r.Source); name == "" {
@@ -239,7 +279,7 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 			}
 		}
 		slices.Sort(others)
-		for _, target := range slices.Compact(slices.Sorted(slices.Values(r.Targets))) {
+		for _, target := range slices.Compact(slices.Sorted(slices.Values(piTargets))) {
 			owner := ""
 			for _, other := range others {
 				if b, ok := d.packages[other].Bindings[target]; ok && sameNpmPackage(b.ID, r.Source) {
@@ -267,14 +307,25 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 			c.piRecordAfter = c.Action == "install" && filtered(c.ID)
 			appendChange(c)
 		}
-	} else if r.Action == "add" {
+	}
+	if r.Action == "add" && (!npmAdd || len(addTargets) != 0) {
 		discovered, err := s.discover(ctx, r.Source, r.SourceRef, r.Entry)
+		if key, _ := ErrorKey(err); npmAdd && key == "plugins.error.noPluginSource" {
+			discovered, err = &Discovery{}, nil
+		}
 		if err != nil {
 			return nil, err
 		}
 		selectors := r.Plugins
 		if len(selectors) == 0 {
 			selectors = []string{r.Plugin}
+		}
+		if npmAdd && len(discovered.Candidates) == 0 {
+			// Nothing in the package for OMP; Pi's rows above still stand.
+			for _, target := range addTargets {
+				appendChange(ompNpmNoPlugin(Change{Name: npmPackageName(r), Target: target}))
+			}
+			selectors = nil
 		}
 		for _, selector := range selectors {
 			idx := slices.IndexFunc(discovered.Candidates, func(c Candidate) bool {
@@ -291,6 +342,10 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				return nil, fmt.Errorf("%q is a Herdr launcher, not a mod", c.Name)
 			}
 			name := r.Name
+			if npmAdd {
+				// Pi and OMP share the package an npm source names.
+				name = npmPackageName(r)
+			}
 			if name == "" {
 				name = c.Name
 			}
@@ -298,7 +353,7 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 			// The recorded source is where Agents are bound from later. It does not stop one Agent
 			// from using another distribution under the same name.
 			otherSource := pack.Source != "" && (pack.Source != discovered.Source || pack.Plugin != c.Name || pack.SourceRef != discovered.SourceRef)
-			if len(r.Targets) == 0 {
+			if len(addTargets) == 0 {
 				// Only record the package; Agents are bound later from the same source.
 				change := Change{Name: name, Action: "record", Components: c.Components, Message: "Add to Skillshare only; choose Agents later.", Binding: Binding{Source: discovered.Source, SourceRef: discovered.SourceRef, Plugin: c.Name, Entry: r.Entry, Version: c.Version}}
 				if slices.Contains(c.Targets, "codex") {
@@ -319,7 +374,7 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				p.Blocked = change.Action == "blocked"
 				p.Changes = append(p.Changes, change)
 			}
-			for _, target := range slices.Compact(slices.Sorted(slices.Values(r.Targets))) {
+			for _, target := range slices.Compact(slices.Sorted(slices.Values(addTargets))) {
 				agent := s.agentOf(target)
 				// Name the plugin so native marketplace lists show what Skillshare added.
 				digest := hash([]byte(s.ConfigPath + "\x00" + discovered.Source + "\x00" + c.Name + "\x00" + target))[:16]
@@ -353,6 +408,10 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 					}
 					if change.Message == "" {
 						change.Message = "No native manifest for this target; plugin components will not be silently converted or omitted."
+					}
+					// Only a package with nothing for OMP at all; any other refusal keeps its reason.
+					if _, found := c.TargetInfo[agent]; npmAdd && agent == "omp" && !found {
+						change = ompNpmNoPlugin(change)
 					}
 				}
 				if agent == "opencode" {
@@ -394,14 +453,29 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				}
 				appendChange(change)
 			}
-			if r.HerdrPanel && !p.Blocked {
+			auto := r.HerdrAuto && !r.HerdrPanel && herdrPlaceable(r)
+			if (r.HerdrPanel || auto) && !p.Blocked {
 				switch dock := c.TargetInfo["herdr-app"].HerdrDock; {
 				case supportsHerdrPanel(r.Source, c.Name):
-					p.HerdrPanel, err = s.previewHerdrPanel(ctx)
+					p.HerdrPanel, err = s.previewHerdrPanel(ctx, d)
 				case dock != nil:
-					p.HerdrPanel, err = s.previewHerdrPlacement(ctx, c.Name, *dock)
-				default:
+					p.HerdrPanel, err = s.previewHerdrPlacement(ctx, d, c.Name, *dock)
+				case r.HerdrPanel:
 					err = fmt.Errorf("mod %q does not declare a supported Herdr dock", c.Name)
+				}
+				if err != nil && auto {
+					// Placing is a convenience here: the files still go in.
+					p.HerdrPanel = nil
+					switch key, args := ErrorKey(err); {
+					case key == errHerdrLayoutOpen.key || key == errHerdrDockOpen.key:
+						p.HerdrNote, p.HerdrNoteKey = "Herdr is not open on this computer, so the panel was not added. Open Herdr and add the mod again to show it.", "plugins.note.herdrNotOpen"
+					case key != "":
+						// Skillshare's own reason is translated as itself.
+						p.HerdrNote, p.HerdrNoteKey, p.HerdrNoteArgs = "Herdr layout unchanged: "+err.Error(), key, args
+					default:
+						p.HerdrNote, p.HerdrNoteKey, p.HerdrNoteArgs = "Herdr layout unchanged: "+err.Error(), "plugins.note.herdrLayoutUnchanged", map[string]string{"reason": err.Error()}
+					}
+					err = nil
 				}
 				if err != nil {
 					return nil, err
@@ -461,7 +535,7 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 		}
 
 		appendChange(change)
-	} else {
+	} else if r.Action != "add" {
 		// The packages the request names; none named means every package.
 		picked := r.Names
 		if r.Name != "" {
@@ -481,11 +555,34 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 			if len(picked) > 0 && !slices.Contains(picked, name) {
 				continue
 			}
+			if r.Action == "manage" {
+				changes, err := s.manageChanges(ctx, r, d, host, name)
+				if err != nil {
+					return nil, err
+				}
+				for _, c := range changes {
+					appendPrepared(c)
+				}
+				continue
+			}
 			if r.Action == "unimport" {
 				for _, target := range r.Targets {
 					if _, ok := d.packages[name].Bindings[target]; !ok {
 						return nil, agentError{key: "plugins.error.unimportTargetMissing", message: fmt.Sprintf("%s has no binding for target %s", name, target), args: map[string]string{"name": name, "target": target}}
 					}
+				}
+			}
+			// enable and disable toggle a binding the package has; they never add one (#1170).
+			if r.Action == "enable" || r.Action == "disable" {
+				for _, target := range r.Targets {
+					if _, ok := d.packages[name].Bindings[target]; ok {
+						continue
+					}
+					if r.Action == "disable" {
+						return nil, agentError{key: "plugins.error.disableTargetMissing", message: fmt.Sprintf("%s has no %s binding; there is nothing to disable", name, target), args: map[string]string{"name": name, "target": target}}
+					}
+					command := s.addBindingCommand(d.intent[name], name, target)
+					return nil, agentError{key: "plugins.error.enableTargetMissing", message: fmt.Sprintf("%s has no %s binding; add it with %s", name, target, command), args: map[string]string{"name": name, "target": target, "command": command}}
 				}
 			}
 			for _, target := range slices.Sorted(maps.Keys(d.packages[name].Bindings)) {
@@ -650,7 +747,7 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 					// Refresh the way a source change does: remove only this scope's
 					// registration, keep the cache, and install the new commit under a
 					// cache identity no project uses.
-					removal := s.prepareChange(ctx, r, d, host, Change{Name: name, Target: target, ID: b.ID, Binding: b, Action: "remove", Message: "Remove the previous local installation before reconciling current intent.", MessageKey: "plugins.note.replaceLocal", ompRefresh: true}, nil)
+					removal := s.prepareChange(ctx, r, d, host, Change{Name: name, Target: target, ID: b.ID, Binding: b, Action: "remove", Message: "Remove the previous local installation before reconciling current intent.", MessageKey: "plugins.note.replaceLocal"}, nil)
 					if removal.Action != "remove" {
 						// Installing over a registration that stays would be the destructive upgrade.
 						appendPrepared(removal)
@@ -723,10 +820,12 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				if err := s.prepareHerdrLayoutView(ctx, c, plan, layouts, false, false); err != nil {
 					return nil, err
 				}
+				planHerdrPlacement(c, layouts, true)
 			case r.Action == "sync" && (c.Action == "uninstall" || c.Action == "install" || c.Action == "noop"):
 				if err := s.prepareHerdrLayoutView(ctx, c, plan, layouts, c.Binding.Selected(), true); err != nil {
 					return nil, err
 				}
+				planHerdrPlacement(c, layouts, false)
 			}
 		}
 	}
@@ -971,6 +1070,9 @@ func (s *Service) prepareChange(ctx context.Context, r Request, d *document, hos
 		if c.Action == "install" {
 			s.prepareOMPInstall(ctx, h, &c, cleanup)
 		}
+		if c.Action == "noop" && !c.Guidance && c.Binding.Selected() && c.Binding.Source != "" && (r.Action == "sync" || r.Action == "update") {
+			s.prepareOMPRepair(ctx, h, &c)
+		}
 		if c.Action == "remove" || c.Action == "uninstall" || c.Action == "forget" {
 			local := d.state.Bindings[c.Name][c.Target]
 			reviewedVersion := c.Binding.Version
@@ -994,12 +1096,12 @@ func (s *Service) checkOrUpdate(ctx context.Context, r Request, c Change, action
 		c.Action = "noop"
 		return c, nil
 	}
-	if r.Action == "check" && b.Cleanup && (!declared || decl.Imported || isNpmSource(decl.Source)) {
+	if r.Action == "check" && b.Cleanup && (!declared || decl.Imported || piNpm(decl)) {
 		c.Action, c.Message = "native-check", "Previous installation requires cleanup; sync to reconcile current intent."
 		c.MessageKey = "plugins.note.cleanupRequired"
 		return c, nil
 	}
-	if b.Source == "" && (r.Action != "check" || !declared || b.Imported || decl.Imported || isNpmSource(decl.Source)) {
+	if b.Source == "" && (r.Action != "check" || !declared || b.Imported || decl.Imported || piNpm(decl)) {
 		// An npm package has no source snapshot to compare; npm names its latest version instead.
 		installed, latest := s.npmVersions(ctx, target, b.ID, host)
 		known := installed != nil && latest != nil
@@ -1092,4 +1194,46 @@ func (s *Service) checkOrUpdate(ctx context.Context, r Request, c Change, action
 		}
 	}
 	return c, nil
+}
+
+// addBindingCommand is the plugin add command that gives name a binding for target, from the
+// source the package records, or one of its bindings records, in the scope s serves.
+func (s *Service) addBindingCommand(pack packageDeclaration, name, target string) string {
+	from := declaration{Source: pack.Source, SourceRef: pack.SourceRef, Plugin: pack.Plugin, Entry: pack.Entry}
+	if from.Source == "" {
+		for _, t := range slices.Sorted(maps.Keys(pack.Bindings)) {
+			if b := pack.Bindings[t]; b.Source != "" {
+				from = b
+				break
+			}
+		}
+	}
+	quote := func(v string) string { // single-quote anything beyond characters a shell leaves alone
+		if strings.Trim(v, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-") == "" {
+			return v
+		}
+		return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
+	}
+	// A source with a credential or query in it is not repeated in an error.
+	source := "<source>"
+	if from.Source != "" && redactSource(from.Source) == from.Source {
+		source = quote(from.Source)
+	}
+	args := []string{"skillshare plugin add", source, "--name", name, "--target", target}
+	if isNpmSource(from.Source) { // add takes none of these with an npm source, but OMP takes a plugin
+		plugin := from.Plugin
+		from = declaration{}
+		if s.agentOf(target) == "omp" {
+			from.Plugin = plugin
+		}
+	}
+	for _, f := range [][2]string{{"--plugin", from.Plugin}, {"--source-ref", from.SourceRef}, {"--entry", from.Entry}} {
+		if f[1] != "" {
+			args = append(args, f[0], quote(f[1]))
+		}
+	}
+	if s.ProjectRoot != "" {
+		return strings.Join(append(args, "-p"), " ")
+	}
+	return strings.Join(append(args, "-g"), " ")
 }

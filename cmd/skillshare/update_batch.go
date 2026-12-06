@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -24,6 +25,58 @@ type updateContext struct {
 	opts        *updateOptions
 	parseOpts   install.ParseOptions
 	follow      *sourcewalk.Follow // writes pass through followed source links; nil follows none
+	declined    map[string]bool    // resources whose findings the user declined at the prompt
+
+	// newUpstream collects the skills this run found added to the sources it
+	// updated; --discover installs them.
+	newUpstream []install.NewUpstreamSkill
+	// newLeft is the new skills --discover could not install, because the
+	// audit blocked them or the install failed; Next names an install for each.
+	newLeft []install.NewUpstreamSkill
+	// reconcile records installed skills in the config; nil when there is none.
+	reconcile func() error
+}
+
+func (uc *updateContext) markDeclined(name string) {
+	if uc.declined == nil {
+		uc.declined = map[string]bool{}
+	}
+	uc.declined[filepath.ToSlash(name)] = true
+}
+
+func (uc *updateContext) wasDeclined(name string) bool {
+	return uc.declined[filepath.ToSlash(name)]
+}
+
+// recordDeclined wraps an audit confirmation so a no is remembered: the batch
+// summary then counts it as declined instead of listing it again. A nil
+// confirmation (no terminal) stays nil.
+func (uc *updateContext) recordDeclined(confirm func(*install.AuditGateResult) (bool, error)) func(*install.AuditGateResult) (bool, error) {
+	if confirm == nil {
+		return nil
+	}
+	return func(g *install.AuditGateResult) (bool, error) {
+		ok, err := confirm(g)
+		if err == nil && !ok {
+			uc.markDeclined(g.Name)
+		}
+		return ok, err
+	}
+}
+
+// splitDeclined drops the blocks the user already answered at the prompt and
+// counts them.
+func (uc *updateContext) splitDeclined(entries []batchBlockedEntry) ([]batchBlockedEntry, int) {
+	var blocked []batchBlockedEntry
+	declined := 0
+	for _, e := range entries {
+		if uc.wasDeclined(e.name) {
+			declined++
+			continue
+		}
+		blocked = append(blocked, e)
+	}
+	return blocked, declined
 }
 
 func (uc *updateContext) isProject() bool {
@@ -41,6 +94,7 @@ func (uc *updateContext) makeInstallOpts() install.InstallOptions {
 		AuditThreshold: uc.opts.threshold,
 		SourceDir:      uc.sourcePath,
 		SourceFollow:   uc.follow,
+		AuditConfirm:   uc.recordDeclined(interactiveAuditConfirm(uc.opts.jsonOutput, "Apply anyway?", "applied")),
 	}
 	if uc.isProject() {
 		opts.AuditProjectRoot = uc.projectRoot
@@ -64,6 +118,7 @@ func executeBatchUpdate(uc *updateContext, targets []updateTarget) (updateResult
 	var missingRepoNames []string
 	var statusFailedEntries []batchBlockedEntry
 	var linkRefusedEntries []batchBlockedEntry
+	var offBranchEntries []batchBlockedEntry
 	var fetchFailedEntries []batchBlockedEntry
 
 	// Group skills by RepoURL to optimize updates
@@ -123,6 +178,7 @@ func executeBatchUpdate(uc *updateContext, targets []updateTarget) (updateResult
 		}
 		updated, auditResult, err := updateTrackedRepoQuick(uc, t.path)
 		var statusErr *gitStatusError
+		var offBranch *offBranchError
 		if err != nil {
 			if isSecurityError(err) {
 				result.securityFailed++
@@ -131,6 +187,10 @@ func executeBatchUpdate(uc *updateContext, targets []updateTarget) (updateResult
 			} else if errors.Is(err, install.ErrLinkOutside) {
 				linkRefusedEntries = append(linkRefusedEntries, batchBlockedEntry{name: t.name, errMsg: err.Error()})
 				result.items = append(result.items, updateJSONItem{Name: t.name, Type: "repo", Status: "failed", Error: err.Error()})
+			} else if errors.As(err, &offBranch) {
+				result.skipped++
+				offBranchEntries = append(offBranchEntries, batchBlockedEntry{name: t.name, errMsg: offBranch.reason})
+				result.items = append(result.items, updateJSONItem{Name: t.name, Type: "repo", Status: "skipped", Error: offBranch.reason})
 			} else if errors.As(err, &statusErr) {
 				statusFailedEntries = append(statusFailedEntries, batchBlockedEntry{name: t.name, errMsg: err.Error()})
 				result.items = append(result.items, updateJSONItem{Name: t.name, Type: "repo", Status: "failed", Error: err.Error()})
@@ -242,6 +302,9 @@ func executeBatchUpdate(uc *updateContext, targets []updateTarget) (updateResult
 		}
 
 		batchResult, err := install.UpdateSkillsFromRepo(repoURL, branch, skillTargetMap, batchOpts)
+		if err == nil {
+			uc.noteNewUpstream(batchResult.NewUpstream)
+		}
 		if err != nil {
 			fetchFailedEntries = append(fetchFailedEntries, fetchFailedEntry(repoURL, err))
 			for _, t := range pathToTarget {
@@ -341,13 +404,19 @@ func executeBatchUpdate(uc *updateContext, targets []updateTarget) (updateResult
 	}
 
 	// Render results
+	installedNew := 0
+	var upstreamErr error
 	if !uc.opts.dryRun {
-		displayUpdateBlockedSection(blockedEntries)
+		blocked, declined := uc.splitDeclined(blockedEntries)
+		displayUpdateBlockedSection(blocked)
 		for _, e := range fetchFailedEntries {
 			ui.Warning("Could not fetch %s: %s", e.name, e.errMsg)
 		}
 		for _, e := range append(statusFailedEntries, linkRefusedEntries...) {
 			ui.Error("%s: %s", e.name, e.errMsg)
+		}
+		for _, e := range offBranchEntries {
+			ui.Error("%s: %s; switch back to update it", e.name, e.errMsg)
 		}
 		displayPrunedSection(prunedNames)
 		displayStaleWarning(staleNames)
@@ -355,18 +424,26 @@ func executeBatchUpdate(uc *updateContext, targets []updateTarget) (updateResult
 		displayNotMergedSection(notMergedEntries)
 		displayMissingTrackedReposWarning(missingRepoNames, uc.isProject())
 		displayUpdateAuditResults(auditEntries, uc.opts.auditVerbose)
+		installedNew, upstreamErr = uc.reportUpstream(&result)
 		ui.UpdateSummary(ui.UpdateStats{
 			Updated:        result.updated,
 			UpToDate:       result.upToDate,
 			Skipped:        result.skipped,
 			Pruned:         result.pruned,
-			SecurityFailed: result.securityFailed,
+			Declined:       declined,
+			SecurityFailed: len(blocked),
 			Duration:       time.Since(start),
 		})
 	} else {
+		offBranch := make(map[string]string, len(offBranchEntries))
+		for _, e := range offBranchEntries {
+			offBranch[e.name] = e.errMsg
+		}
 		repos := 0
 		for _, t := range targets {
-			if t.isRepo {
+			if reason, ok := offBranch[t.name]; ok && t.isRepo {
+				printUpdateRow(ui.MarkFail, t.name, reason+"; would skip", 0)
+			} else if t.isRepo {
 				repos++
 				printUpdateRow(ui.MarkNone, t.name, "would run git pull", 0)
 			} else {
@@ -377,7 +454,7 @@ func executeBatchUpdate(uc *updateContext, targets []updateTarget) (updateResult
 		if repos > 0 {
 			parts = append(parts, plural(repos, "tracked repo"))
 		}
-		if skills := total - repos; skills > 0 {
+		if skills := total - repos - len(offBranchEntries); skills > 0 {
 			parts = append(parts, plural(skills, "skill"))
 		}
 		fmt.Println()
@@ -385,16 +462,24 @@ func executeBatchUpdate(uc *updateContext, targets []updateTarget) (updateResult
 		ui.DryRun()
 	}
 
-	if (result.updated > 0 || result.pruned > 0) && !uc.opts.dryRun {
-		ui.Next("skillshare sync", "link the changes into your targets")
+	var next []string
+	if (result.updated > 0 || result.pruned > 0 || installedNew > 0) && !uc.opts.dryRun {
+		next = append(next, "skillshare sync", "link the changes into your targets")
 	}
+	ui.Next(append(next, uc.upstreamNext()...)...)
 
 	var errs []error
+	if upstreamErr != nil {
+		errs = append(errs, upstreamErr)
+	}
 	if result.securityFailed > 0 {
-		errs = append(errs, fmt.Errorf("%d repo(s) blocked by security audit", result.securityFailed))
+		errs = append(errs, fmt.Errorf("%s blocked by security audit", plural(result.securityFailed, "update")))
 	}
 	if len(statusFailedEntries) > 0 {
 		errs = append(errs, fmt.Errorf("%d repo(s) failed to check git status", len(statusFailedEntries)))
+	}
+	if len(offBranchEntries) > 0 {
+		errs = append(errs, fmt.Errorf("%s not updated: not on the tracked branch", plural(len(offBranchEntries), "tracked repo")))
 	}
 	if len(linkRefusedEntries) > 0 {
 		errs = append(errs, fmt.Errorf("%d repo(s) refused: links outside the repository", len(linkRefusedEntries)))

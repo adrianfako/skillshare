@@ -23,9 +23,10 @@ skillshare plugin check review --json
 skillshare plugin update review --target claude --no-tui
 skillshare plugin update --all --no-tui
 skillshare plugin remove review --no-tui
+skillshare plugin prune --target omp --dry-run
 ```
 
-`enable` と `disable` は **Skillshare の sync 選択**を変更するものであり、Agent 側のネイティブな enabled 状態を変更するものではありません。Target の選択を外すとその選択が保存されます。次の `sync plugins` で、定義自体は残したままその管理下インストールが削除されます。再び選択すると、次の sync で再インストールできるようになります。管理外の plugin には影響しません。
+`enable` と `disable` は **Skillshare の sync 選択**を変更するものであり、Agent 側のネイティブな enabled 状態を変更するものではありません。Target の選択を外すとその選択が保存されます。次の `sync plugins` で、定義自体は残したままその管理下インストールが削除されます。再び選択すると、次の sync で再インストールできるようになります。管理外の plugin には影響しません。target を追加することはなく、パッケージにバインディングのない target を指定すると、それを追加する `plugin add` コマンドを示して失敗します。
 
 `--target` なしの `add`（またはインタラクティブな選択で何も選ばない場合）は、plugin をどこにもインストールせずに Skillshare で管理します。後から同じ source と `--name` で target を追加するか、dashboard でその plugin の行から選べます。その時点の source がインストールされます。このような plugin は最後の target を外しても管理下に残ります。`--target` なしの `remove NAME` で Skillshare から削除します。
 
@@ -35,15 +36,16 @@ skillshare plugin remove review --no-tui
 |---|---|
 | `list` | 設定済みのバインディングとネイティブインストール状態。ターミナルではインタラクティブマネージャー |
 | `discover SOURCE` | ローカルフォルダー、`owner/repo`、HTTPS Git リポジトリ、GitHub のパッケージフォルダーや Herdr mod のリンクを検査 |
-| `add [SOURCE]` | plugin 全体とその target アダプタを選択してインストール。または Pi 経由で `npm:` パッケージをインストール |
+| `add [SOURCE]` | plugin 全体とその target アダプタを選択してインストール。または Pi・Oh My Pi 経由で `npm:` パッケージをインストール |
 | `import [NATIVE-ID]` | 再インストールや有効化を行わずに既存のインストールを取り込む |
 | `unimport NAME` | 指定したターゲットのローカル import をアンインストールし、共有ソース宣言を保持 |
 | `inspect NAME` | 管理下の 1 つの package を検査 |
 | `sync [NAME]` | 選択済みの target を整合させ、未完了のネイティブ操作を再試行 |
-| `check [NAME]` | Source の内容を記録済みのダイジェストと、または Pi の npm パッケージのバージョンを npm の最新と比較。更新は行わない |
+| `check [NAME]` | Source の内容を記録済みのダイジェストと、または npm パッケージのバージョンを npm の最新と比較。更新は行わない |
 | `update [NAME \| --all]` | Source の変更を確認し、対応するネイティブ更新操作を使用 |
 | `enable / disable [NAME]` | 次の sync に target を含める / 除外する |
 | `remove [NAME]` | 管理下のバインディングをアンインストールし、その定義を削除 |
+| `prune --target omp` | 以前の更新が残した、どこからも使われていない [OMP のマーケットプレイスと cache](#omp-prune) を削除 |
 
 引数なしのコマンドはターミナルで不足している入力をプロンプトします。非インタラクティブな変更コマンドには明示的な入力が必要です。`sync` と `check` はすべての package を対象に動作でき、`update` は `--all`（`-a`）を指定するとすべての管理下 package を更新します。1 つの package を複数の Agent で更新する場合（`--target` なし、または 2 つ以上）も Agent ごとに同じように動作します。失敗した Agent は理由とともに報告され、ほかの Agent は更新され、コマンドは 0 以外で終了します。ほかに更新する Agent がない場合や、`--target` を 1 つだけ指定した場合は、更新はブロックされます。`sync --all` は plugin を含み**ません** — `sync plugins` を明示的に使ってください。
 
@@ -59,8 +61,10 @@ skillshare plugin remove review --no-tui
 | `--dry-run`, `-n` | Skillshare または Agent の設定を変更せずにプレビュー |
 | `--source-ref REF` | `discover`、`add`、`update` 用の git ブランチ、タグ、またはコミット。リモート source のみ |
 | `--entry PATH` | package ルートからの相対パスで明示的にビルド済みの OpenCode JS/TS エントリ、または [Herdr ランチャー](#herdr-app)の実行ファイルを指定（`discover` と `add`） |
+| `--place` | mod のパネルを使用中の Herdr レイアウトへ必ず追加し、追加できない場合は失敗にする（`--target herdr-app` での mod 1 つの `add`。[Herdr app](#herdr-app) を参照） |
+| `--no-place` | Herdr mod のファイルだけを追加し、パネルはレイアウトに追加しない（`add` のみ） |
 | `--revision ID` | プレビュー以降に source、設定、またはネイティブインベントリが変わっていた場合に適用を拒否 |
-| `--json` | 機械可読な出力。TUI を無効化 |
+| `--json` | 機械可読な出力。TUI を無効化。失敗時は 0 以外で終了します。出力済みのプラン・結果がその失敗を示し、無効な設定などその他の失敗では `{"error": "..."}` を出力します |
 | `--no-tui` | インタラクティブメニューを無効化。`tui: false` でも同様 |
 | `--global`, `-g` | global Skillshare config とネイティブユーザースコープ |
 | `--project`, `-p` | project config。Claude、Antigravity、Pi、OMP、または OpenCode（global へのフォールバックはなし） |
@@ -76,7 +80,7 @@ JSON 出力には source パスとネイティブ識別子が含まれます。s
 | Cursor | `.cursor-plugin/plugin.json` または Agent Plugins ルートマニフェスト | Yes | No | reviewed されたローカルコピーを置き換え |
 | Antigravity Desktop | `.antigravity-plugin/plugin.json`、`.gemini-plugin/plugin.json`、またはルートの `plugin.json`（明示的な名前が必要） | Yes | Yes | reviewed されたローカルコピーを置き換え |
 | Pi | `pi` resources を持つ `package.json`、または `pi-package` キーワードと慣例的な resource フォルダ | Yes | Yes（ネイティブな project trust が必要） | 管理下 source スナップショットを更新 |
-| Oh My Pi | ネイティブ互換のメタデータを持つ、マーケットプレイス経由のローカル/Git plugin | 新しい cache へのインストール/再インストール、インポート、スコープを限定した削除 | OMP の project アンカーで | 更新は新しい cache に再インストール。削除しても共有 cache は保持 |
+| Oh My Pi | ネイティブ互換のメタデータを持つ、マーケットプレイス経由のローカル/Git plugin、および `npm:` パッケージ | 新しい cache へのインストール/再インストール、インポート、スコープを限定した削除 | OMP の project アンカーで | 更新は新しい cache に再インストール。削除しても共有 cache は保持。使われていないものは [`prune`](#omp-prune) で削除 |
 | OpenCode | SDK 依存を持つ `package.json`、`.opencode/plugins/` エントリ、または明示的な `--entry` | Yes | Yes | 管理下 source スナップショットを更新 |
 | Herdr app | plugin マニフェストのない source のルートにある `mods/<id>/main.js`、または `--entry` で指定したランチャー | Yes | No | Skillshare がインストールしたファイルを置き換え |
 
@@ -89,6 +93,8 @@ JSON 出力には source パスとネイティブ識別子が含まれます。s
 
 Kimi の非インタラクティブなライフサイクル、Hermes のプロファイルインベントリ/同意、Devin のローカルインベントリ/trust/クラウド区別は、これらのアダプタではまだ検証されていません。フォーマットは discovery 中に表示されますが、インストールは理由付きで無効化されています。source が target を宣言していても、Skillshare がそれを管理できることを意味しません。
 `list --json` と `discover --json` には、許可された操作を含む `targetDefinitions` が含まれます。discovery ではさらに、各フォーマットの version、コンポーネント、entry、検証上の問題を示す `targetInfo` も公開されます。壊れたマニフェストはその target に限定され、不正なカタログは有効なフォーマットを隠すことなく警告として報告されます。
+
+Claude Code の [mod](https://code.claude.com/docs/en/plugins/mods/overview) は Claude Code の中でだけ動きます。Claude package の `hooks/hooks.json` が `modules` だけを持ち hook イベントを持たない場合、Claude マニフェストを読む他の Agent には hooks 以外の部分だけが提示され、mod だけの package は提示されません。
 
 ### Agent の別のアカウント {#accounts}
 
@@ -119,7 +125,7 @@ skillshare plugin import demo@market --from claude-work
   ネイティブマニフェストは `.antigravity-plugin/plugin.json`、`.gemini-plugin/plugin.json`、ルートの `plugin.json` の順に検索します。複数のプラグインを含むリポジトリに `.antigravity-plugin/marketplace.json` がある場合、`antigravity` と `antigravity-cli` はこのカタログだけを使用し、`.claude-plugin/marketplace.json` にはフォールバックしません。
 - スタンドアロンの **agy CLI** は独自の plugin ストアを持ちます。`antigravity` target はデスクトップ/workspace の discovery パスを管理するものであり、その CLI ストアではありません。`agy` は単なる Skillshare target のエイリアスです。スタンドアロン CLI には `--target antigravity-cli` を使ってください。`--target agy` は既存のデスクトップの意味のままです。
 
-これらのローカル package には `plugin add` を使ってください。既存のローカルフォルダやマーケットプレイスインストールのインポートには対応していません。Skillshare は、所有していないフォルダ、symlink、またはローカルで編集された管理下コンテンツを上書きすることを拒否します。明示的な Antigravity マニフェスト名を指定すると、Git のチェックアウトやスナップショットをまたいで identity を安定させられます。
+これらのローカル package には `plugin add` を使ってください。既存のローカルフォルダやマーケットプレイスインストールのインポートには対応していません。Skillshare は、所有していないフォルダ、symlink、またはローカルで編集された管理下コンテンツを上書きすることを拒否します。plugin の hook の実行時に残る Python の `__pycache__` フォルダーは編集として扱われません。明示的な Antigravity マニフェスト名を指定すると、Git のチェックアウトやスナップショットをまたいで identity を安定させられます。
 
 ### Herdr app {#herdr-app}
 
@@ -131,11 +137,11 @@ skillshare plugin import demo@market --from claude-work
 
 複数の Herdr mod が表示されたら、まとめて選択してから変更を確認できます。mod は個別に管理され、レイアウトやテーマは読み込みません。Herdr が `place` に従って追加したレイアウト項目は、mod をアンインストールしても残ります。
 
-`mod.json` に `left`、`right`、`top`、`bottom` の配置を指定する mod を 1 つ追加する場合、**Herdr で mod パネルを表示** は既定でオンです。Herdr を開いたまま適用すると、再インストール時も現在のレイアウトのコピーにパネルが表示されます。
+`mod.json` に `left`、`right`、`top`、`bottom` の配置を指定する mod を 1 つ追加する場合、**Herdr で mod パネルを表示** は既定でオンで、CLI ではフラグなしで配置されます。Herdr を開いたまま適用すると、再インストール時も、ファイルのインストールに加えて、使用中のレイアウトへのパネル追加がプレビューされます。ウィンドウはそのレイアウトのままです。公式 Skillshare mod も、Mod パッケージと Layout パッケージのどちらからでも、同じ方法でボタンとパネルを追加します。すでにある配置は重複しません。Herdr を閉じている場合、Dashboard と CLI はファイルのインストールだけを行い、Herdr を開いてからもう一度 mod を追加するよう案内します。`--place` を指定すると、この場合はエラーになります。Dashboard では、その mod のメニューに **Herdr にパネルを表示** が現れ、インストール済みのファイルはそのままパネルだけを追加します。ファイルのインストールだけを行うには、プレビュー前にオプションをオフにします（CLI では `--no-place` を指定）。
 
-公式 Skillshare mod をインストールする際は、**Herdr に Skillshare パネルを表示**から、現在のレイアウトのコピーへの追加をプレビューできます。Herdr を開いた状態で適用すると、元を変更せずにボタンとパネルを追加したコピーへ切り替わります。
+Herdr は自身のレイアウト（`main`、`terminals`、`win98`）を起動のたびに置き換えるため、これらのいずれかを使用中の場合、Skillshare はまず `<name>-skillshare` として一度だけコピーし、そのコピーへ切り替えます。次に配置する mod はそのコピーに入ります。ウィンドウが元のレイアウトに戻っていた場合は、再びそのコピーへ切り替えます。各 mod のノードには固有の ID（`skillshare-dock-<mod>`、公式 Skillshare mod では `skillshare-toggle` と `skillshare-panel`）が付くため、複数の mod が互いを置き換えずに 1 つのレイアウトを共有できます。
 
-Herdr の選択を外して同期すると、mod がアンインストールされますが、登録とレイアウトのコピーは再インストール用に残ります。**削除**では、Skillshare が記録した未編集のコピーも削除します。使用中のレイアウトにその mod のパネルがあれば、先にパネルのないレイアウトへ切り替えます。編集済みまたは記録されていないレイアウトは保持します。 このコピーから後で作られたコピーにもパネルが表示されます。どちらかを使用中に同期で mod を無効にすると、開いている Herdr はその mod のパネルがない最新のレイアウトに戻ります。再び選択して同期すると、ウィンドウがまだ Skillshare が切り替えたレイアウトにあれば、離れたコピーに表示される mod がすべてインストールされた時点でそのコピーに戻ります。**削除**する mod のコピーから、残る別の mod のコピーが作られている場合、そのコピーは保持され、削除した mod のパネルが残ります。
+Herdr の選択を外して同期すると、mod がアンインストールされ、そのノードがレイアウトから取り除かれます。登録は残り、ウィンドウは移動しません。再び選択して同期すると、mod が再インストールされ、ノードが元に戻ります。レイアウトが変わってノードが収まらなくなった場合、mod はインストールされ、結果にその旨が表示されます。**削除**では、その mod 自身のノードだけを取り除き、あなたの編集や他の mod は残します。Skillshare が Herdr のレイアウトから作ったコピーは、他の mod が配置されておらず、レイアウト自体も、そのサイズやテーマも変更されていなければ、ウィンドウを元のレイアウトへ戻してから削除します。そうでない場合は保持します。以前のバージョンが記録したレイアウトのコピーは、未変更であればこれまでどおり切り替えを戻して削除します。編集済みのものは、削除した mod のノードを除いて保持します。必要なレイアウト切り替えのために Herdr を開いてください。
 
 mod のフォルダ外を指すリンクはコピーされません。
 
@@ -187,15 +193,30 @@ OMP カタログが存在する限り、OMP entry が欠落または無効でも
 source を確認してください。OMP は plugin の
 extension とツールを、project の信頼確認なしに、次回起動時にプロセス内で実行できます。インストールは、それらのリソースが正常に読み込まれたことの証明ではありません。
 
+**npm 依存関係:** `omp plugin install` はプラグインをコピーするだけで、プラグインが import するパッケージはインストールしません。
+プラグインの `package.json` に `dependencies` または `optionalDependencies` がある場合、Skillshare は続けて
+OMP がインストールした cache フォルダで `bun install --production --omit=peer --ignore-scripts` を実行します。
+そのため source に `node_modules` を同梱する必要はありません。bun はプラグイン自身のフォルダにある lockfile を使います。より大きなリポジトリのルートにある lockfile はコピーされません。
+プラグイン自身の `postinstall` を含め、インストールスクリプトは実行しないため、ネイティブコードを含む依存関係は prebuild を同梱している必要があります。
+OMP が Pi のランタイムを自分で提供するため、peer 依存関係はスキップします。依存関係はレビュー済みのスナップショットには含まれません。
+Skillshare を実行するマシンの `PATH` に bun が必要で、ない場合はインストールがブロックされます。
+bun が失敗すると、Skillshare は後述のスコープ単位の adapter でプラグインをそのスコープから再び削除し、cache は保持します。
+メッセージに表示された `bun install` コマンドをそのフォルダで実行して原因を確認し、もう一度同期してください。
+更新は新しいバージョンをインストールする前に以前のバージョンを削除するため、更新が失敗すると、その同期までスコープにはどちらも残りません。
+更新は新しい cache に再インストールするため、依存関係もあらためてインストールされます。
+`package.json` にある依存関係が cache フォルダにそろっていないプラグイン（以前の Skillshare でインストールしたものや、bun のインストールが中断されたものなど）を `sync` や `update` が見つけると、プランにそう表示され、適用するとそこで同じ `bun install` を実行します。失敗してもプラグインはそのまま残ります。bun がない場合、プランは不足を伝えるだけで、残りの同期は続行されます。`doctor` もこのようなプラグインを報告します。
+
 **OMP 18.6.1+ の共有 cache の制限:** ネイティブの uninstall と upgrade は、
 別の project がまだ参照している plugin の cache ファイルを削除または置き換える可能性があります。
-ネイティブのインベントリはユーザーレジストリと現在の project のレジストリしか一覧表示しないため、
-他の project をまたいだそれらの操作の安全性を確認できません。
+18.13.0 より前は、ユーザーレジストリと現在の project のレジストリしか確認しません。
+18.13.0 以降は、OMP の `project_registries.json` インデックスにある project も確認しますが、
+このインデックスにはそのリリース以降にインストール先となった project しか載りません。
+どちらも、すべての project をまたいだそれらの操作の安全性は確認できません。
 Skillshare はそれらの破壊的なコマンドを呼び出しません。**Remove** と
 disable のあとの sync は、代わりにスコープを限定したアダプタを使い、そのインストールの
 レジストリエントリ、ランタイムの選択、検証済みの `node_modules` リンクを削除します。plugin は
 単に無効化されるのではなく、そのスコープからアンインストールされます。共有 cache、マーケットプレイス、
-plugin 設定は保持され、cache のガベージコレクションは行いません。
+plugin 設定は保持されます。どこからも使われていないものは [`plugin prune`](#omp-prune) で削除できます。
 古い cache がまだ存在する場合、再インストールでは新しいマーケットプレイス/cache の identity が自動的に選ばれ、
 別の project が使っている可能性のあるファイルは置き換えられません。読み取れない、
 リンクである、またはディレクトリでない cache の配置先は引き続きブロックされます。登録済みの所有 marketplace へのインストール前にはカタログを更新します。
@@ -215,6 +236,8 @@ Skillshare はそれを通すために権限を変更しません。extension �
 OMP の plugin コマンドはそのロックに参加しません。ネイティブの plugin 変更を並行して実行しないでください。これは複数ファイルにまたがるアトミックなネイティブトランザクションではありません。
 更新で OMP のネイティブ upgrade が実行されることはありません。同じアダプタでこのスコープの登録を削除し、
 レビュー済みの commit を新しい cache identity にインストールするため、保持された cache はほかのプロジェクトのために残ります。
+削除の前にその commit をダウンロードして確認します。source を読めない場合、古いインストールはそのまま残り、更新は失敗として報告されます。
+削除の後にインストールが失敗した場合、バインディングは `pending: install` のまま残り、次の `update` で完了します。
 削除を検証できない場合、更新はブロックされます。`update --all` は理由とともに失敗を報告し、他の対象を続行します。
 インポートされたコードが、レビュー済みの source なしに upgrade されることはありません。
 
@@ -226,9 +249,57 @@ project の操作では、選択したルートが OMP ネイティブの projec
 plugin ストアをリダイレクトしないため、OMP アカウントの plugin target はサポートされません。
 
 ネイティブの npm/Git/link package はインベントリに表示されますが、
-マーケットプレイスの plugin としてはインポートされません。それらの package は OMP で管理してください。`plugin add npm:...` は
-引き続き Pi 専用のワークフローです。plugin の extension、hooks、skills、
-MCP エントリを、Skillshare の他のリソースに別途コピーしないでください。
+マーケットプレイスの plugin としてはインポートされません。それらの package は OMP で管理するか、後述のとおり Skillshare で npm package を追加してください。
+plugin の extension、hooks、skills、MCP エントリを、Skillshare の他のリソースに別途コピーしないでください。
+
+#### 古い OMP マーケットプレイスの整理 {#omp-prune}
+
+OMP は更新のたびに新しいマーケットプレイスと cache の identity にインストールし、古いものは残します。別の project がまだ使っているかもしれないためです。`plugin prune` は、どこからも使われていないものを削除します。
+
+```bash
+skillshare plugin prune --target omp --dry-run -g   # 削除対象を一覧表示
+skillshare plugin prune --target omp -g             # 削除を実行
+```
+
+候補になるのは、この設定が作成したマーケットプレイスだけです。この設定のスナップショットフォルダから登録された `skillshare-*` マーケットプレイス、またはスナップショットがまだ残っている cache フォルダが対象です。次のいずれかに該当する場合は残されます。この設定の plugin 状態がそのマーケットプレイスをまだ指している、OMP がインストール済みとして一覧表示している、または次のいずれかがレジストリエントリまたは `node_modules` リンクでその cache を参照している場合です。
+
+- ユーザー plugin レジストリ
+- project モードでは、現在の project のレジストリ
+- OMP の `project_registries.json` インデックスにある各 project
+- この PC 上の Skillshare 設定のいずれかが OMP plugin をインストールした各 project
+
+削除対象ごとに、Skillshare は `omp plugin marketplace remove` を実行します。これは登録と OMP のカタログコピーだけを削除します。そのあとで plugin cache フォルダとスナップショットを削除します。これらのレジストリ、インデックス、plugin 状態のいずれかを読み取れない場合、何も削除されません。どちらの情報源にもない project はチェックされません。たとえば、18.13.0 より前の OMP リリースで、Skillshare のマーケットプレイスの plugin を自分で `omp plugin install` した project です。project 専用など、別の設定が作成したマーケットプレイスは、その設定の `prune` に任されます。
+
+ターミナルでは、prune は削除対象を一覧表示して先に確認します。`--no-tui` または `--json` を付けると確認なしで削除します。`--json` は、cache フォルダ、スナップショット、サイズとともに `removed` と `kept` のエントリを報告します。`update` は prune を行いません。
+
+#### Oh My Pi の npm パッケージ
+
+`plugin add npm:<package>` は、npm で公開されたパッケージを OMP にもインストールできます。ユーザースコープでも
+プロジェクトスコープでも使えます。
+
+```bash
+skillshare plugin add npm:@scope/package --target omp --dry-run --json -g
+skillshare plugin add npm:@scope/package@1.2.0 --target omp --no-tui -p
+```
+
+OMP 自身の `omp plugin install --scope project` は npm ソースを受け付けず、Skillshare も npm ソースを付けてそれを実行しません。
+代わりに Skillshare が公開 npm registry（`registry.npmjs.org`）にパッケージを問い合わせ、tarball をダウンロードし、
+registry が公開する sha512 integrity と照合してから展開します。プレビューにはそのコピーが表示され、OMP は上記の
+マーケットプレイス経路でインストールし、続けて npm 依存関係のための bun の手順を実行します。install script は実行されません。
+パッケージの `package.json` は `omp.extensions` または `pi.extensions` を宣言している必要があります。宣言していない場合は OMP の行がブロックされ、
+同じ追加で選んだ Pi の target には引き続きインストールされます。パッケージに複数の plugin が含まれる場合は、`--plugin` で 1 つを選んでください。
+tarball 内のリンクやその他の特殊なエントリはスキップされ、パスがパッケージの外に出るエントリがある場合はパッケージ全体が拒否されます。
+
+OMP では、パッケージ名だけを指定して npm の最新バージョンを使うか、`npm:<package>@1.2.0` のように正確なバージョンを指定します。
+範囲やタグは、レビュー後に変わる可能性があるため拒否されます。プレビューから適用までの間に npm が新しいバージョンを公開した場合、
+適用時に再度プレビューするよう求められます。`check` はパッケージをダウンロードせずに、記録済みのバージョンを npm の最新と比較します。
+`update` は他の OMP ソースと同じ更新処理で新しいバージョンをインストールします。正確なバージョンで追加したパッケージはそのバージョンに留まります。
+`.npmrc` がパッケージに別の registry を指定していても、Skillshare は常に公開 registry に問い合わせます。そのため、
+プライベート registry にのみ公開されたパッケージは OMP に追加できません。
+
+Pi と OMP の両方の target を指定して追加しても、記録されるパッケージは 1 つです。Pi は自分用のコピーをダウンロードして
+install script を実行します（pi.dev の npm パッケージの項を参照）。OMP は Skillshare がダウンロードしたコピーをインストールします。
+`import --from omp` は、OMP が bun でインストールした npm パッケージを引き続きインポートしません。
 
 #### スタンドアロンの OMP extension を選ぶ
 
@@ -276,7 +347,7 @@ skillshare plugin add npm:@scope/package --target pi --dry-run --json -g
 skillshare plugin add npm:@scope/package@1.2.0 --target pi --no-tui -g
 ```
 
-Pi がパッケージをダウンロードして install script を実行するため、Skillshare は事前に内容を確認できません。追加する前に pi.dev または npm でパッケージを確認してください。`discover` は npm ソースを受け付けず、npm ソースには `--source-ref`、`--entry`、`--plugin` を指定できません。npm ソースを受け付けるのは Pi の target だけで、`pi` を実行する Pi アカウントも含みます。別の実行ファイルを使うアカウントでは、その実行ファイルでインストールしてからインポートしてください。`--project` を付けると、Pi はパッケージをプロジェクトの設定にインストールします。プロジェクトに `.pi` フォルダがある場合、Pi でプロジェクトを信頼するまで Pi はそのパッケージを変更しません。
+Pi がパッケージをダウンロードして install script を実行するため、Skillshare は事前に内容を確認できません。追加する前に pi.dev または npm でパッケージを確認してください。`discover` は npm ソースを受け付けず、npm ソースには `--source-ref` と `--entry` を指定できず、OMP の target を選んだ場合を除き `--plugin` も指定できません。npm ソースを受け付けるのは Pi の target（`pi` を実行する Pi アカウントを含む）と Oh My Pi だけで、Oh My Pi は後述の Oh My Pi の npm パッケージの項のとおり異なる方法でインストールします。別の実行ファイルを使う Pi アカウントでは、その実行ファイルでインストールしてからインポートしてください。`--project` を付けると、Pi はパッケージをプロジェクトの設定にインストールします。プロジェクトに `.pi` フォルダがある場合、Pi でプロジェクトを信頼するまで Pi はそのパッケージを変更しません。
 
 Pi はパッケージ名ごとに 1 つのエントリだけを保持します。Pi に同じソースがすでにある場合、`add` はそれをインポートします。同じパッケージの別バージョンはインストールされ、Pi がそのエントリのソースを置き換えます。`update` は `pi update` を実行しますが、正確なバージョンに固定されたパッケージは Pi がそのまま維持するため、新しいバージョンで追加し直してください。バージョンを指定せずに追加したパッケージでは、`check` はインストール済みパッケージの `package.json` のバージョンを、公開 registry で npm の `latest` タグが示すバージョンと比べます。`update` はすでにそのバージョンのパッケージには何もしません。バージョン範囲やタグを付けて追加したパッケージ、環境変数や `.npmrc` で別の registry に向けられたパッケージ、バージョンが単純な `X.Y.Z` でないパッケージは、Pi で確認するものとして表示されます。dashboard は Plugins ページと Pi Target の Extensions タブで、すべての Pi パッケージのインストール済みバージョンを表示します。パッケージの一部の extension をオフにしている場合、Pi はそのルールを新しいバージョンにも引き継ぎ、Skillshare も記録し直すため、後で再インストールしても元に戻ります。別の Skillshare パッケージがすでに管理している Pi パッケージは拒否されます。そちらを更新または削除してください。
 
@@ -385,7 +456,7 @@ native-only ターゲットは「このマシンでインポートが必要」�
 
 同じインポートを繰り返しても共有の意図は書き換えません。クリーンアップが失敗すると再試行できるローカル記録が残り、次の sync で再試行します。古いバイナリはバージョン付きの宣言フィールドを認識しないため v2 を書き込めません。
 
-共有するソース管理対象のソースが変わった場合、`plugin sync NAME`（または `plugin update NAME`）は古いインストールの cleanup と置換をまとめて確認します。OMP の runtime link を解放予定として扱うのは、同じ計画がそのリンクの所有権を検証できた場合だけです。cleanup 後に置換をインストールし、共有 cache とプラグイン設定は保持します。他の所有者のリンク、実ディレクトリ、所有権の競合は引き続き置換をブロックします。cleanup やインストールが失敗した場合は、sync を再実行して残りのローカル操作を再試行してください。
+共有するソース管理対象のソースが変わった場合、`plugin sync NAME`（または `plugin update NAME`）は古いインストールの cleanup と置換をまとめて確認します。OMP の runtime link を解放予定として扱うのは、同じ計画がそのリンクの所有権を検証できた場合だけです。cleanup 後に置換をインストールします。OMP では新しいソースを先にダウンロードして確認するため、ソースを読めない場合は古いインストールがそのまま残ります。共有 cache とプラグイン設定は保持します。他の所有者のリンク、実ディレクトリ、所有権の競合は引き続き置換をブロックします。cleanup やインストールが失敗した場合は、sync を再実行して残りのローカル操作を再試行してください。
 
 共有ソースの設定が変わってもローカルのインポートは保持します。このマシンを共有ソースへ切り替えるには、次を実行してください。
 

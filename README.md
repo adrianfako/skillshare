@@ -48,7 +48,7 @@
 </p>
 
 > [!NOTE]
-> **Latest**: v0.34.0 — Herdr mods are plugins now: the `herdr-app` target installs, updates and removes Herdr mods and launchers, a mod's panel can open in a copy of your current layout, and the dashboard acts on several plugins at once. `skillshare hooks sync NAME1 NAME2 --replace` takes over several conflicting native hooks in one go, and two skills with the same name both sync, one under its full path name, instead of both being skipped. The custom theme adds **Glass: Everywhere**, six more background tints and surface options, and the dashboard can show an Agent's MCP file in the page. [Herdr guide →](https://skillshare.runkids.cc/docs/learn/with-herdr) · [All releases →](https://github.com/runkids/skillshare/releases)
+> **Latest**: v0.37.1 — `skillshare plugin prune --target omp` removes the Oh My Pi marketplaces and cache that earlier updates left behind and nothing uses, and an OMP update now downloads the new version before removing the old one, so a failed download keeps the plugin installed. `update` skips a tracked repo checked out on a branch other than the one it records instead of merging into it, `plugin enable` and `disable` fail for a target the plugin has no binding for, and Python `__pycache__` folders that a plugin's scripts leave behind no longer block sync. [Plugin reference →](https://skillshare.runkids.cc/docs/reference/commands/plugin) · [All releases →](https://github.com/runkids/skillshare/releases)
 
 ## Why skillshare
 
@@ -434,6 +434,12 @@ Thank you to everyone who has reported a bug, suggested an improvement, or helpe
 <a href="https://github.com/dev-seahouse"><img src="https://github.com/dev-seahouse.png" width="50" style="border-radius:50%" alt="dev-seahouse"></a>
 <a href="https://github.com/cazador481"><img src="https://github.com/cazador481.png" width="50" style="border-radius:50%" alt="cazador481"></a>
 <a href="https://github.com/SaladDay"><img src="https://github.com/SaladDay.png" width="50" style="border-radius:50%" alt="SaladDay"></a>
+<a href="https://github.com/cratexnet"><img src="https://github.com/cratexnet.png" width="50" style="border-radius:50%" alt="cratexnet"></a>
+<a href="https://github.com/GratefulDave"><img src="https://github.com/GratefulDave.png" width="50" style="border-radius:50%" alt="GratefulDave"></a>
+<a href="https://github.com/robinmanuelthiel"><img src="https://github.com/robinmanuelthiel.png" width="50" style="border-radius:50%" alt="robinmanuelthiel"></a>
+<a href="https://github.com/evgeniyprosvirynGit"><img src="https://github.com/evgeniyprosvirynGit.png" width="50" style="border-radius:50%" alt="evgeniyprosvirynGit"></a>
+<a href="https://github.com/php-prosvirin-dev"><img src="https://github.com/php-prosvirin-dev.png" width="50" style="border-radius:50%" alt="php-prosvirin-dev"></a>
+<a href="https://github.com/lscborges1"><img src="https://github.com/lscborges1.png" width="50" style="border-radius:50%" alt="lscborges1"></a>
 
 ---
 

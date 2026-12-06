@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **最新版本**：v0.34.0 — Herdr 的 mod 現在是 plugin：`herdr-app` target 可以安裝、更新和移除 Herdr 的 mod 與啟動器，mod 的面板可以開在目前版面的副本裡，dashboard 也能一次操作多個 plugin。`skillshare hooks sync NAME1 NAME2 --replace` 能一次接管多個衝突的原生 hooks；兩個同名的 skill 不再都被略過，其中一個會用完整路徑名稱同步。自訂主題新增 **Glass: Everywhere**、6 種背景色調和表面選項，dashboard 也能在頁面裡直接檢視 Agent 的 MCP 檔案。[Herdr 指南 →](https://skillshare.runkids.cc/zh-Hant/docs/learn/with-herdr) · [更新紀錄 →](https://skillshare.runkids.cc/changelog)
+> **最新版本**：v0.37.1 — `skillshare plugin prune --target omp` 會刪除之前更新留下、已經沒有任何地方使用的 Oh My Pi marketplace 和快取；OMP 更新現在會先下載新版本再移除舊版本，下載失敗時 plugin 仍保持安裝。`update` 遇到 checkout 在其他分支（不是它記錄的分支）的追蹤 repo 會跳過，不再合併進去；`plugin enable` 和 `disable` 對 plugin 沒有綁定的目標會直接失敗；plugin 腳本留下的 Python `__pycache__` 資料夾不再擋住 sync。 [plugin 指令參考 →](https://skillshare.runkids.cc/zh-Hant/docs/reference/commands/plugin) · [更新紀錄 →](https://skillshare.runkids.cc/changelog)
 
 ## 為什麼用 skillshare
 

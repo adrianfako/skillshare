@@ -79,6 +79,7 @@ import {
   hasUpdate,
   isForceRetryable,
   isMergeable,
+  offBranchReason,
   updateUnits,
   useCheckStatuses,
 } from './UpdatePage';
@@ -289,7 +290,10 @@ export default function ResourceDetailPage() {
         setCanMerge(isMergeable(item.message));
         setModified(true);
       } else {
-        toast(item?.message ?? t('resourceDetail.toast.skipped'), 'warning');
+        toast(
+          offBranchReason(item?.message, t) ?? item?.message ?? t('resourceDetail.toast.skipped'),
+          'warning',
+        );
       }
     } catch (e) {
       setSwitchTo(null);
@@ -428,7 +432,7 @@ export default function ResourceDetailPage() {
 
   const findingCount = audit?.findings.filter((f) => !f.acknowledged).length ?? 0;
   const tabs = (
-    <Tabs aria-label={t('resourceDetail.tabs.label')}>
+    <Tabs aria-label={t('resourceDetail.tabs.label')} className="!border-b-0">
       <TabLink to={tabSearch('doc')} on={tab === 'doc'}>
         {docName}
       </TabLink>
@@ -505,7 +509,7 @@ export default function ResourceDetailPage() {
         {tab === 'doc' ? (
           <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_330px]">
             <div className="flex min-w-0 flex-col gap-[18px]">
-              <div className="ss-tabbar">
+              <div className="ss-tabbar !border-b-0">
                 {tabs}
                 {skillMdContent.trim() && <ViewToggle raw={raw} onChange={setRaw} />}
               </div>

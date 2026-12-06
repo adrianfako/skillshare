@@ -512,7 +512,7 @@ func installFromLocal(source *Source, destPath string, result *InstallResult, op
 	if hashes, hashErr := ComputeFileHashes(destPath, opts.SourceFollow); hashErr == nil {
 		meta.FileHashes = hashes
 	}
-	if err := WriteMetaToStore(opts.SourceDir, destPath, meta); err != nil {
+	if err := opts.recordMeta(destPath, meta); err != nil {
 		result.Warnings = append(result.Warnings, fmt.Sprintf("failed to write metadata: %v", err))
 	}
 
@@ -573,7 +573,7 @@ func installFromGit(source *Source, destPath string, result *InstallResult, opts
 	if hashes, hashErr := ComputeFileHashes(destPath, opts.SourceFollow); hashErr == nil {
 		meta.FileHashes = hashes
 	}
-	if err := WriteMetaToStore(opts.SourceDir, destPath, meta); err != nil {
+	if err := opts.recordMeta(destPath, meta); err != nil {
 		result.Warnings = append(result.Warnings, fmt.Sprintf("failed to write metadata: %v", err))
 	}
 
@@ -722,6 +722,11 @@ func installFromDiscoveryInternal(discovery *DiscoveryResult, skill SkillInfo, d
 	if writeMeta {
 		if err := writeDiscoveredSkillMetadata(discovery, skill, destPath, opts.SourceDir, fullSource, fullSubdir, opts.SourceFollow); err != nil {
 			result.Warnings = append(result.Warnings, fmt.Sprintf("failed to write metadata: %v", err))
+		}
+		if !opts.noBaseline && !opts.NoMetadata && opts.SourceDir != "" {
+			if paths, ok := discovery.upstreamPaths(); ok {
+				_, _ = RecordUpstream(opts.SourceDir, discovery.Source.CloneURL, discovery.Source.Branch, paths)
+			}
 		}
 	}
 
@@ -905,9 +910,10 @@ func installFromGitSubdir(source *Source, destPath string, result *InstallResult
 	if hashes, hashErr := ComputeFileHashes(destPath, opts.SourceFollow); hashErr == nil {
 		meta.FileHashes = hashes
 	}
-	if err := WriteMetaToStore(opts.SourceDir, destPath, meta); err != nil {
+	if err := opts.recordMeta(destPath, meta); err != nil {
 		result.Warnings = append(result.Warnings, fmt.Sprintf("failed to write metadata: %v", err))
 	}
+	result.upstream = listUpstream(source, tempRepoPath)
 
 	// Check for SKILL.md
 	checkSkillFile(destPath, result)

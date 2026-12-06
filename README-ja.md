@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **最新バージョン**：v0.34.0 — Herdr の mod が plugin になりました。`herdr-app` ターゲットで Herdr の mod とランチャーをインストール・更新・削除でき、mod のパネルは今のレイアウトのコピーに開けます。dashboard では複数の plugin をまとめて操作できます。`skillshare hooks sync NAME1 NAME2 --replace` で衝突しているネイティブ hooks を一度に複数引き継げます。同じ名前の skill が 2 つあっても両方スキップされず、片方はフルパス名で sync されます。カスタムテーマに **Glass: Everywhere**、6 つの背景の色味、サーフェスのオプションが加わり、dashboard で Agent の MCP ファイルをページ内で確認できます。[Herdr ガイド →](https://skillshare.runkids.cc/ja/docs/learn/with-herdr) · [変更履歴 →](https://skillshare.runkids.cc/changelog)
+> **最新バージョン**：v0.37.1 — `skillshare plugin prune --target omp` は、以前の更新で残り、もう何も使っていない Oh My Pi の marketplace とキャッシュを削除します。OMP の更新は古いバージョンを外す前に新しいバージョンをダウンロードするようになり、ダウンロードに失敗しても plugin はインストールされたままです。`update` は記録したブランチとは別のブランチがチェックアウトされている追跡リポジトリをマージせずにスキップし、`plugin enable` と `disable` は plugin のバインディングがないターゲットに対して失敗し、plugin のスクリプトが残す Python の `__pycache__` フォルダーで sync が止まることはなくなりました。 [plugin リファレンス →](https://skillshare.runkids.cc/ja/docs/reference/commands/plugin) · [変更履歴 →](https://skillshare.runkids.cc/changelog)
 
 ## skillshare を使う理由
 
