@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"skillshare/internal/gitenv"
 	"skillshare/internal/sourcewalk"
 	"skillshare/internal/utils"
 )
@@ -40,6 +41,10 @@ type MetadataStore struct {
 	// SKILL.md stays untouched and the clone stays clean for update. An empty
 	// list means "all targets"; a missing key falls back to the frontmatter.
 	TargetOverrides map[string][]string `json:"target_overrides,omitempty"`
+	// Baselines record, per source repository, the skills it held the last
+	// time the user installed or updated from it, so check can tell a skill
+	// added upstream since from one the user chose not to install.
+	Baselines []*SourceBaseline `json:"source_baselines,omitempty"`
 }
 
 // MetadataEntry merges the old SkillMeta + RegistryEntry fields.
@@ -449,6 +454,19 @@ func (s *MetadataStore) removeByNames(names map[string]bool, matches func(string
 			}
 		}
 	}
+	s.pruneBaselines()
+}
+
+// ForgetEntry removes the entries RemoveByNames would for rel, and nothing
+// else: the skill stays installed, so its accepted audit findings and target
+// overrides still apply.
+func (s *MetadataStore) ForgetEntry(rel string) {
+	rel = cleanName(rel)
+	for _, key := range s.List() {
+		if removedWith(key, s.Get(key), rel) {
+			delete(s.Entries, key)
+		}
+	}
 }
 
 // ForgetTrackedRepo removes a repository declaration and its source-relative
@@ -786,6 +804,68 @@ func (s *MetadataStore) RefreshTrackedRootSkillHashes(relPath, repoPath string, 
 	return true, nil
 }
 
+// trackedRepoEntry returns the tracked repo's own entry at relPath. Only that
+// entry: GetByPath's basename fallback can return a top-level item that shares
+// the basename of an --into repo.
+func trackedRepoEntry(store *MetadataStore, relPath string) *MetadataEntry {
+	entry := store.GetByPath(relPath)
+	if entry == nil || (store.Get(relPath) == nil && entry.Group != path.Dir(relPath)) {
+		return nil
+	}
+	return entry
+}
+
+// trackedRepoBranch returns the branch recorded for the tracked repo at
+// relPath under sourceDir, or "" when none is recorded. It only reads: check
+// runs it on parallel workers.
+func trackedRepoBranch(sourceDir, relPath string) (string, error) {
+	store, _, err := ReadMetadata(sourceDir)
+	if err != nil {
+		return "", err
+	}
+	if entry := trackedRepoEntry(store, filepath.ToSlash(relPath)); entry != nil {
+		return entry.Branch, nil
+	}
+	return "", nil
+}
+
+// OffTrackedBranch reports whether the tracked repo at repoPath under
+// sourceDir has another branch checked out than the one its metadata records,
+// and returns both (branch is "HEAD" when detached). A repo without a recorded
+// branch follows whatever it has checked out, as does one recorded as "HEAD",
+// which reconcile writes for a checkout it found detached. A metadata file or
+// HEAD that cannot be read is left to the steps that use it.
+func OffTrackedBranch(sourceDir, repoPath string) (branch, tracked string, off bool) {
+	rel, err := filepath.Rel(sourceDir, repoPath)
+	if err != nil {
+		return "", "", false
+	}
+	tracked, err = trackedRepoBranch(sourceDir, rel)
+	if err != nil || tracked == "" || tracked == "HEAD" {
+		return "", "", false
+	}
+	// Reconcile once recorded the branch with rev-parse --abbrev-ref, which writes
+	// "heads/main" when a tag is also named main; that record means main unless a
+	// branch is really named heads/main.
+	if short, ok := strings.CutPrefix(tracked, "heads/"); ok &&
+		gitenv.Command("-C", repoPath, "show-ref", "--verify", "--quiet", "refs/heads/"+tracked).Run() != nil {
+		tracked = short
+	}
+	branch, err = currentBranch(repoPath)
+	if err != nil {
+		return "", "", false
+	}
+	return branch, tracked, branch != tracked
+}
+
+// OffBranchReason words OffTrackedBranch's result for the CLI and dashboard.
+func OffBranchReason(branch, tracked string) string {
+	if branch == "HEAD" {
+		return "detached HEAD, tracking " + tracked
+	}
+	return "checked out " + branch + ", tracking " + tracked
+}
+
 // RefreshTrackedRepoMetadata refreshes a tracked repo's metadata entry and
 // reports whether it saved a change. It restores an entry that the old
 // dashboard update rewrote as a regular install (#473), but only for a
@@ -796,10 +876,8 @@ func RefreshTrackedRepoMetadata(sourceDir, relPath, repoPath string, follow ...*
 	if err != nil {
 		return false, err
 	}
-	// Only the repo's own entry: GetByPath's basename fallback can return a
-	// top-level item that shares the basename of an --into repo.
-	entry := store.GetByPath(relPath)
-	if entry == nil || (store.Get(relPath) == nil && entry.Group != path.Dir(relPath)) {
+	entry := trackedRepoEntry(store, relPath)
+	if entry == nil {
 		return false, nil
 	}
 	// Reconcile may already have set tracked again, leaving the other fields.

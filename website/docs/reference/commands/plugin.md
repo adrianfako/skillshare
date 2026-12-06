@@ -25,12 +25,15 @@ skillshare plugin check review --json
 skillshare plugin update review --target claude --no-tui
 skillshare plugin update --all --no-tui
 skillshare plugin remove review --no-tui
+skillshare plugin prune --target omp --dry-run
 ```
 
 `enable` and `disable` change **Skillshare's sync selection**, not the Agent's native
 enabled state. Deselecting a target saves the choice. The next `sync plugins`
 removes its managed installation while retaining the definition. Selecting it
 again allows the next sync to reinstall it. Unmanaged plugins are unaffected.
+`enable` and `disable` never add a target: one the package has no binding for
+fails with the `plugin add` command that adds it.
 
 `add` without `--target` (or with nothing selected in the interactive picker) keeps
 the plugin in Skillshare without installing it anywhere. Add targets later with the
@@ -44,15 +47,16 @@ removed. `remove NAME` without `--target` removes it from Skillshare.
 |---|---|
 | `list` | Configured bindings and native installation state; interactive manager in a terminal |
 | `discover SOURCE` | Inspect a local directory, `owner/repo`, an HTTPS Git repository, or a GitHub package folder or Herdr mod link |
-| `add [SOURCE]` | Choose and install a whole plugin with its target adapter, or an `npm:` package through Pi |
+| `add [SOURCE]` | Choose and install a whole plugin with its target adapter, or an `npm:` package through Pi or Oh My Pi |
 | `import [NATIVE-ID]` | Adopt an existing installation without reinstalling or enabling it |
 | `unimport NAME` | Uninstall this machine’s imported bindings for explicit targets; keep shared source declarations |
 | `inspect NAME` | Inspect one managed package |
 | `sync [NAME]` | Reconcile selected targets and retry incomplete native operations |
-| `check [NAME]` | Compare source content with the recorded digest, or a Pi npm package's version with npm's latest; never update |
+| `check [NAME]` | Compare source content with the recorded digest, or an npm package's version with npm's latest; never update |
 | `update [NAME \| --all]` | Review source changes and use a supported native update operation |
 | `enable / disable [NAME]` | Include/exclude a target in the next sync |
 | `remove [NAME]` | Uninstall managed bindings and remove their definitions |
+| `prune --target omp` | Remove [OMP marketplaces and cache that earlier updates left behind](#omp-prune) and nothing uses |
 
 Bare commands prompt for missing inputs in a terminal. Noninteractive mutation
 commands require explicit inputs. `sync` and `check` may operate on all packages;
@@ -75,8 +79,10 @@ anything to update, or the update names a single `--target`, it is blocked inste
 | `--dry-run`, `-n` | Preview without changing Skillshare or Agent configuration |
 | `--source-ref REF` | Git branch, tag, or commit for `discover`, `add`, and `update`; remote sources only |
 | `--entry PATH` | Explicit built OpenCode JS/TS entry, or a [Herdr launcher](#herdr-app) executable, relative to the package root (`discover` and `add`) |
+| `--place` | Require adding the mod's panel to the Herdr layout in use, failing if it can't (`add` of one mod with `--target herdr-app`; see [Herdr app](#herdr-app)) |
+| `--no-place` | Add a Herdr mod's files without adding its panel to the layout (`add` only) |
 | `--revision ID` | Refuse application if source, configuration, or native inventory changed since preview |
-| `--json` | Machine-readable output; disables TUI |
+| `--json` | Machine-readable output; disables TUI. A failure exits nonzero: a printed plan or result reports it, and any other failure, such as an invalid configuration, prints `{"error": "..."}` |
 | `--no-tui` | Disable interactive menus; also respects `tui: false` |
 | `--global`, `-g` | Global Skillshare config and native user scope |
 | `--project`, `-p` | Project config; Claude, Antigravity, Pi, OMP, or OpenCode (never global fallback) |
@@ -94,7 +100,7 @@ the CLI exits nonzero when any target fails. Inspect the result before retrying.
 | Cursor | `.cursor-plugin/plugin.json` or Agent Plugins root manifest | Yes | No | Replace reviewed local copy |
 | Antigravity Desktop | `.antigravity-plugin/plugin.json`, `.gemini-plugin/plugin.json`, or root `plugin.json` with an explicit name | Yes | Yes | Replace reviewed local copy |
 | Pi | `package.json` with `pi` resources, or `pi-package` keyword and conventional resource folders | Yes | Yes, with native project trust | Refresh managed source snapshot |
-| Oh My Pi | Marketplace-backed local/Git plugins with native-compatible metadata | Fresh-cache install/reinstall, import and scoped removal | At OMP's project anchor | Updates reinstall into fresh cache; removal retains shared cache |
+| Oh My Pi | Marketplace-backed local/Git plugins with native-compatible metadata, and `npm:` packages | Fresh-cache install/reinstall, import and scoped removal | At OMP's project anchor | Updates reinstall into fresh cache; removal retains shared cache; [`prune`](#omp-prune) removes what nothing uses |
 | OpenCode | `package.json` with an SDK dependency, `.opencode/plugins/` entry, or explicit `--entry` | Yes | Yes | Refresh managed source snapshot |
 | Herdr app | Root `mods/<id>/main.js` in a source with no plugin manifest, or a launcher named by `--entry` | Yes | No | Replace the files Skillshare installed |
 
@@ -113,6 +119,8 @@ reason. A source declaring a target does not imply that Skillshare can manage it
 operations; discovery also exposes `targetInfo` for each format's version,
 components, entry, and validation problem. A broken manifest is isolated to its
 target; a malformed catalog is reported as a warning without hiding valid formats.
+
+A Claude Code [mod](https://code.claude.com/docs/en/plugins/mods/overview) runs only inside Claude Code. When a Claude package's `hooks/hooks.json` lists `modules` and no hook events, the other Agents that read Claude manifests are offered the rest of the package without its hooks, and are not offered a package that is only the mod.
 
 ### Another account of an Agent {#accounts}
 
@@ -157,7 +165,9 @@ They do not require a CLI executable or modify marketplace registries:
 
 Use `plugin add` for these local packages. Importing pre-existing local folders or
 marketplace installs is not supported. Skillshare refuses to overwrite unowned
-folders, symlinks, or locally edited managed content. An explicit Antigravity
+folders, symlinks, or locally edited managed content. Python `__pycache__`
+folders that a plugin's hooks leave behind when they run are not counted as edits.
+An explicit Antigravity
 manifest name keeps the identity stable across Git checkouts and snapshots.
 
 ### Herdr app {#herdr-app}
@@ -181,20 +191,34 @@ then review them together before applying. Skillshare tracks each mod separately
 it does not import layout or theme files.
 
 When adding one mod with an explicit `left`, `right`, `top`, or `bottom` dock in
-`mod.json`, **Show the mod panel in Herdr** is checked by default. With the window
-open on the same computer, the preview includes installing the files and showing
-its panel in a copy of the current layout, including on reinstall. The first-party
-Skillshare mod adds its button and panel in the same way. Existing placements are
-not duplicated. To only install files, uncheck the option before previewing.
-Deselecting Herdr and syncing uninstalls the mod, but keeps the declaration and
-its layout copy. A copy made later from that copy shows its panel too. When either
-is active, Skillshare switches the open Herdr window back to the newest layout
-without the mod's panel. Selecting Herdr and syncing reinstalls the mod and, if the
-window is still on the layout Skillshare switched it to, returns it to the copy it
-left once every mod that copy shows is installed. **Remove** also switches the window off the mod's panel and
-deletes unchanged copies recorded by Skillshare. Edited and unrecorded layouts are
-kept, as is a copy that a remaining mod's copy was made from, which still shows the
-removed mod's panel. Open Herdr for any required layout switch.
+`mod.json`, **Show the mod panel in Herdr** is checked by default, and the CLI places it
+without a flag. With the window open on the same computer, the preview includes installing
+the files and adding its panel to the layout in use, including on reinstall. The window
+stays on that layout. The first-party Skillshare mod adds its button and panel in the
+same way, from either its Mod or its Layout package. Existing placements are not
+duplicated. With Herdr closed, the Dashboard and the CLI install the files only and say
+to add the mod again once Herdr is open; `--place` makes that an error instead. In the
+Dashboard, such a mod's menu then offers **Show panel in Herdr**, which adds only the panel
+and keeps the installed files. To only install files,
+uncheck the option (on the CLI, pass `--no-place`) before previewing.
+
+Herdr replaces its own layouts (`main`, `terminals`, `win98`) on every start, so on one
+of them Skillshare first copies it once as `<name>-skillshare` and switches to the copy.
+The next mod placed goes into that copy, switching to it again if the window went back
+to the original. Each mod's nodes have IDs of their own
+(`skillshare-dock-<mod>`, or `skillshare-toggle` and `skillshare-panel` for the
+Skillshare mod), so several mods share one layout without replacing each other.
+
+Deselecting Herdr and syncing uninstalls the mod and takes its nodes out of the layout,
+keeping the declaration; the window does not move. Selecting Herdr and syncing
+reinstalls the mod and puts its nodes back. If the layout has changed so that they no
+longer fit, the mod is installed and the result says so. **Remove** takes out only the
+mod's own nodes, leaving your edits and other mods. A copy Skillshare made of a Herdr
+layout is deleted, after switching the window back to the original, once no other mod
+is placed in it and neither the layout nor its sizes and theme were changed; otherwise
+it is kept. Layout copies recorded by earlier versions are still switched off and
+deleted when unchanged; an edited one is kept without the removed mod's nodes. Open
+Herdr for any required layout switch.
 
 Links that leave the mod's folder are not copied.
 
@@ -268,15 +292,40 @@ the source before applying: OMP can execute plugin
 extensions and tools in-process at the next startup, without a project trust
 prompt. Installation is not proof that those resources loaded successfully.
 
+**npm dependencies:** `omp plugin install` copies a plugin without installing the
+packages it imports. When the plugin's `package.json` lists `dependencies` or
+`optionalDependencies`, Skillshare then runs
+`bun install --production --omit=peer --ignore-scripts` in the cache folder OMP
+installed it to, so a source does not need to ship `node_modules`. bun uses a
+lockfile in the plugin's own folder; one at the root of a larger repository is
+not copied. No install script runs, including the plugin's own `postinstall`, so a
+dependency with native code must ship a prebuild. Peer dependencies are skipped
+because OMP supplies the Pi runtime itself. The dependencies are not part of the
+reviewed snapshot. bun must be on `PATH` on the machine running Skillshare;
+without it the install is blocked. If bun fails, Skillshare removes the plugin
+from that scope again with the scoped adapter described below and keeps the
+cache: run the `bun install` command shown in the message in that folder to see
+why, then sync again. An update removes the previous version before installing
+the new one, so a failed update leaves neither in that scope until that sync.
+Updates reinstall into a fresh cache, so they install the dependencies again.
+When `sync` or `update` finds a plugin whose cache folder lacks dependencies its
+`package.json` lists, as an install by an earlier Skillshare version or an
+interrupted bun install left it, the plan says so and applying it runs the same
+`bun install` there. If that fails, the plugin stays installed as it was; without
+bun, the plan only says what is missing and the rest of the sync goes ahead.
+`doctor` reports such a plugin too.
+
 **Shared-cache limitation in OMP 18.6.1+:** its native uninstall and upgrade can
 delete or replace plugin cache files still referenced by a different project.
-Native inventory lists only the user registry and the current project's registry,
-so it cannot establish the safety of those operations across other projects.
+Before 18.13.0 they check only the user registry and the current project's
+registry. From 18.13.0 they also check the projects in OMP's
+`project_registries.json` index, which lists only projects installed into since
+that release. Neither establishes the safety of those operations across every project.
 Skillshare does not invoke those destructive commands. **Remove** and
 disable-plus-sync instead use a scoped adapter that deletes the installation's
 registry entry, runtime selection and verified `node_modules` link. The plugin
 is uninstalled from that scope, not merely disabled. Shared cache, marketplaces
-and plugin settings are retained; no cache garbage collection is attempted.
+and plugin settings are retained; [`plugin prune`](#omp-prune) removes the ones nothing uses.
 Reinstall automatically chooses a fresh marketplace/cache identity when the old
 cache still exists, without replacing files another project may use. Unreadable,
 linked or non-directory cache destinations remain blocked. When an owned marketplace
@@ -303,7 +352,10 @@ OMP's plugin commands do not participate in its lock; do not run native plugin
 mutations concurrently. This is not an atomic multi-file native transaction.
 An update never runs OMP's native upgrade. It removes this scope's registration with
 the same adapter, then installs the reviewed commit under a fresh cache identity, so
-the retained cache stays for other projects. When the removal cannot be verified,
+the retained cache stays for other projects. It downloads and checks that commit
+before the removal: when the source can't be read, the old install stays as it was
+and the update is reported as failed. If the install fails after the removal, the
+binding is left `pending: install` and the next `update` finishes it. When the removal cannot be verified,
 the update is blocked; `update --all` reports it as failed with the reason and
 continues other targets. Imported code is
 never upgraded without a reviewed source.
@@ -316,9 +368,78 @@ invalidates an existing preview. An arbitrary account `config_dir` does not redi
 plugin store, so OMP account plugin targets are not supported.
 
 Native npm/Git/link packages are visible in inventory but are not imported as
-marketplace plugins. Manage those packages in OMP; `plugin add npm:...` remains a
-Pi-only workflow. Do not separately copy a plugin's extensions, hooks, skills or
-MCP entries into Skillshare's other resources.
+marketplace plugins. Manage those packages in OMP, or add the npm package with
+Skillshare as described below. Do not separately copy a plugin's extensions, hooks,
+skills or MCP entries into Skillshare's other resources.
+
+#### Cleaning up old OMP marketplaces {#omp-prune}
+
+Each OMP update installs into a fresh marketplace and cache identity and keeps the
+old one, because another project may still use it. `plugin prune` removes the ones
+nothing uses:
+
+```bash
+skillshare plugin prune --target omp --dry-run -g   # List what would be removed
+skillshare plugin prune --target omp -g             # Remove it
+```
+
+Only marketplaces this configuration created are candidates: a `skillshare-*`
+marketplace registered from this configuration's snapshot folder, or a cache folder
+whose snapshot is still there. One stays when this configuration's plugin state
+still names it, OMP lists it as installed, or one of these refers to its cache by a
+registry entry or a `node_modules` link:
+
+- the user plugin registry;
+- the current project's registry, in project mode;
+- each project in OMP's `project_registries.json` index;
+- each project any Skillshare configuration on this machine installed OMP plugins into.
+
+For each one it removes, Skillshare runs `omp plugin marketplace remove`, which drops
+only the registration and OMP's catalog copy, then deletes its plugin cache folders
+and its snapshot. If one of those registries, the index or a plugin state can't be
+read, nothing is removed. A project neither source knows of is not checked: one where
+you installed a Skillshare marketplace's plugin with `omp plugin install` yourself,
+using an OMP release before 18.13.0. Marketplaces another configuration created, such
+as a project's own, are left to that configuration's `prune`.
+
+In a terminal, prune lists what it would remove and asks first; with `--no-tui` or
+`--json` it removes without asking. `--json` reports `removed` and `kept` entries
+with their cache folders, snapshot and size. `update` never prunes.
+
+#### npm packages for Oh My Pi
+
+`plugin add npm:<package>` also installs a package published to npm into OMP, at user
+or project scope:
+
+```bash
+skillshare plugin add npm:@scope/package --target omp --dry-run --json -g
+skillshare plugin add npm:@scope/package@1.2.0 --target omp --no-tui -p
+```
+
+OMP's own `omp plugin install --scope project` does not accept npm sources, and
+Skillshare does not run it with one. Instead Skillshare asks the public npm registry
+(`registry.npmjs.org`) for the package, downloads its tarball, checks it against the
+sha512 integrity the registry publishes, and unpacks it. The preview lists that copy,
+and OMP installs it through the marketplace path above, followed by the bun step for
+its npm dependencies. No install script runs. The package's `package.json` must declare
+`omp.extensions` or `pi.extensions`; otherwise the OMP row is blocked and a Pi target in the
+same add is still installed. When the package holds several plugins, choose one with
+`--plugin`. Links and other special entries in the tarball are skipped, and an entry whose
+path leaves the package refuses the whole package.
+
+OMP takes the package name alone, for npm's latest version, or an exact version such as
+`npm:<package>@1.2.0`. A range or tag is refused, because it can change after the review.
+If npm publishes a new version between the preview and the apply, the apply asks you to
+preview again. `check` compares the recorded version with npm's latest without downloading
+the package, and `update` installs the new version through the same refresh as any OMP
+source; a package added with an exact version stays on it. Skillshare always asks the
+public registry, even when an `.npmrc` names another registry for the package, so a
+package published only to a private registry cannot be added to OMP.
+
+Adding with both Pi and OMP targets records one package. Pi downloads its own copy and
+runs its install scripts, as described under npm packages from pi.dev; OMP installs the
+copy Skillshare downloaded. `import --from omp` still does not import an npm package OMP
+installed with bun.
 
 #### Choosing standalone OMP extensions
 
@@ -376,9 +497,11 @@ skillshare plugin add npm:@scope/package@1.2.0 --target pi --no-tui -g
 
 Pi downloads the package and runs its install scripts, so Skillshare can't review its
 content first; check the package on pi.dev or npm before adding it. `discover` does not
-accept npm sources, and an npm source takes no `--source-ref`, `--entry` or `--plugin`.
-Only Pi targets take npm sources, including a Pi account that runs `pi`. For an account
-that runs another executable, install the package with that executable, then import it.
+accept npm sources, and an npm source takes no `--source-ref` or `--entry`, nor `--plugin`
+unless an OMP target is chosen.
+Only Pi targets, including a Pi account that runs `pi`, and Oh My Pi take npm sources;
+Oh My Pi installs them differently, as described under npm packages for Oh My Pi. For a Pi
+account that runs another executable, install the package with that executable, then import it.
 With `--project`, Pi installs the package into the project's settings; once the project
 has a `.pi` folder, Pi changes its packages only after you trust the project in Pi.
 
@@ -708,7 +831,8 @@ When a shared source-managed target changes source, `plugin sync NAME` (or
 `plugin update NAME`) reviews cleanup and replacement together. For OMP, a runtime
 link is treated as about to be freed only when the same plan verifies its old
 installation owns that exact link. Cleanup runs before the replacement installs;
-shared cache and plugin settings are retained. Foreign links, real directories,
+for OMP, the new source is downloaded and checked first, so when it can't be read
+the old installation stays as it was. Shared cache and plugin settings are retained. Foreign links, real directories,
 and competing owners still block replacement. If cleanup or installation fails,
 run sync again to retry the remaining local work.
 

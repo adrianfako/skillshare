@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -15,7 +15,6 @@ import {
   Puzzle,
   Search,
   Settings2,
-  ShieldAlert,
   ShieldCheck,
   Star,
   X,
@@ -31,14 +30,7 @@ import {
   type SearchResult,
 } from '../api/client';
 import { clearAuditCache } from '../lib/auditCache';
-import {
-  isAuditBlock,
-  parseFindings,
-  statusNote,
-  thresholdOf,
-  type Finding,
-  type StatusNote,
-} from '../lib/auditMessage';
+import { isAuditBlock, parseFindings, thresholdOf, type Finding } from '../lib/auditMessage';
 import { parseSkillMarkdown } from '../lib/frontmatter';
 import { parseSkillsAddCommand, requestedSkills } from '../lib/skillsAddCommand';
 import type { SkillsAddCommand } from '../lib/skillsAddCommand';
@@ -48,14 +40,16 @@ import MarkdownView, { ViewToggle } from './MarkdownView';
 import { queryKeys, staleTimes } from '../lib/queryKeys';
 import { existingFolders, linkPrefix, skillNameFromSource } from '../lib/moveFolders';
 import { formatSkillDisplayName } from '../lib/resourceNames';
-import { plural, useI18n, useT } from '../i18n';
+import { useI18n, useT } from '../i18n';
 import Button from './Button';
 import ConfigInstallPanel from './ConfigInstallPanel';
 import { Checkbox } from './Checkbox';
 import DialogShell from './DialogShell';
 import EmptyState from './EmptyState';
-import FindingList from './FindingList';
+import { useInstallAuditViews, type BlockedInstall } from './useInstallAuditViews';
 import FolderPicker from './FolderPicker';
+import SourceSuggestInput from './SourceSuggestInput';
+import { sourceSuggestions } from '../lib/sourceSuggestions';
 import { useNewFolderStep } from './useNewFolderStep';
 import { Select } from './Select';
 import Spinner from './Spinner';
@@ -69,13 +63,7 @@ type Tab = 'search' | 'url';
 type View = 'preview' | 'kind' | 'blocked' | 'warnings' | 'folder';
 type InstallOpts = Parameters<typeof api.install>[0];
 type BatchOpts = Parameters<typeof api.installBatch>[0];
-type Blocked = {
-  source: string;
-  names: string[];
-  threshold: string;
-  findings: Finding[];
-  retry: InstallOpts | BatchOpts;
-};
+type Blocked = BlockedInstall & { retry: InstallOpts | BatchOpts };
 type KindChoice = {
   source: string;
   skills: number;
@@ -173,8 +161,21 @@ export default function InstallDialog({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [shown, setShown] = useState(STEP);
+  // The end of the shown results; scrolling it into view shows the next batch.
+  const [moreMark, setMoreMark] = useState<HTMLDivElement | null>(null);
   const [previewing, setPreviewing] = useState<SearchResult | null>(null);
   const [rawPreview, setRawPreview] = useState(false);
+
+  useEffect(() => {
+    if (!moreMark || typeof IntersectionObserver === 'undefined') return;
+    // A new observer reports at once, so a batch that still leaves the mark in view adds another.
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setShown((n) => n + STEP), {
+      root: moreMark.parentElement,
+      rootMargin: '0px 0px 200px 0px',
+    });
+    io.observe(moreMark);
+    return () => io.disconnect();
+  }, [moreMark, shown]);
 
   const [source, setSource] = useState(initialSource ?? '');
   const [track, setTrack] = useState(false);
@@ -190,6 +191,8 @@ export default function InstallDialog({
   const [wanted, setWanted] = useState<SkillsAddCommand | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
+  // The source picked from the installed list, and how many items use it; the hint shows until the source changes.
+  const [filledFrom, setFilledFrom] = useState<{ source: string; count: number } | null>(null);
 
   const [kindChoice, setKindChoice] = useState<KindChoice | null>(null);
   const [kindPick, setKindPick] = useState<Kind>(kind);
@@ -203,6 +206,7 @@ export default function InstallDialog({
     [skillsData, kind],
   );
   const folders = useMemo(() => existingFolders(ofKind), [ofKind]);
+  const usedSources = useMemo(() => sourceSuggestions(ofKind), [ofKind]);
   const installedKeys = useMemo(
     () =>
       new Set(
@@ -261,22 +265,7 @@ export default function InstallDialog({
   // These keys are not named `.one`/`.other`, so `plural` does not fit them.
   const countLabel = (k: Kind, n: number) =>
     t(`resources.count.${k}${n === 1 ? '' : 's'}`, { count: n });
-  const findingsLabel = (n: number) =>
-    t(n === 1 ? 'install.finding' : 'install.findings', { count: n });
-  const noteText = (n: StatusNote) => {
-    switch (n.key) {
-      case 'forced':
-        return t('install.warnings.forced', { threshold: n.value });
-      case 'accepted':
-        return t(plural('install.warnings.accepted', Number(n.value)), { count: Number(n.value) });
-      case 'belowThreshold':
-        return t('install.warnings.belowThreshold', { threshold: n.value });
-      case 'skipped':
-        return t('install.warnings.skipped');
-      default:
-        return n.text;
-    }
-  };
+  const auditViews = useInstallAuditViews();
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const locked = busy !== null && busy !== 'search';
   const src = source.trim();
@@ -754,82 +743,19 @@ export default function InstallDialog({
       </>
     );
   } else if (view === 'blocked' && blocked) {
-    title = t('install.blocked.title');
-    sub = <span className="font-mono">{blocked.source}</span>;
-    body = (
-      <>
-        <div className="ss-note bad">
-          <ShieldAlert size={16} />
-          <div className="flex-1">
-            <b>
-              {blocked.names.length === 1
-                ? t('install.blocked.one', { name: blocked.names[0] })
-                : t('install.blocked.many', { names: blocked.names.join(', ') })}
-            </b>
-            {blocked.threshold &&
-              ` ${t('install.blocked.threshold', { threshold: blocked.threshold })}`}
-          </div>
-        </div>
-        <FindingList
-          findings={blocked.findings}
-          showName={blocked.names.length > 1}
-          header={findingsLabel(blocked.findings.length)}
-        />
-        <p className="text-[13px] text-ink-2">{t('install.blocked.forceHint')}</p>
-      </>
-    );
-    foot = (
-      <>
-        <Button variant="danger" loading={busy === 'force'} onClick={() => forceInstall(blocked)}>
-          {t('install.blocked.force')}
-        </Button>
-        <span className="flex-1" />
-        <Button variant="primary" onClick={() => setView(null)} disabled={locked}>
-          {t('common.cancel')}
-        </Button>
-      </>
-    );
+    ({ title, sub, body, foot } = auditViews.blocked(blocked, {
+      forcing: busy === 'force',
+      locked,
+      onForce: () => void forceInstall(blocked),
+      onCancel: () => setView(null),
+    }));
   } else if (view === 'folder') {
     ({ title, sub, body, foot } = newFolder);
     onBack = newFolder.back;
   } else if (view === 'warnings') {
-    const findings = warnings.filter((f) => f.severity);
-    const notes = new Map<string, string[]>();
-    for (const n of warnings.filter((f) => !f.severity).map((f) => statusNote(f.message))) {
-      const name = n.name ?? '';
-      notes.set(name, [...(notes.get(name) ?? []), noteText(n)]);
-    }
-    title = t('install.warnings.title');
-    body = (
-      <>
-        {notes.size > 0 && (
-          <div className="ss-note inf">
-            <Info size={16} />
-            <ul className="flex flex-1 flex-col gap-1">
-              {[...notes].map(([name, texts]) => (
-                <li key={name} className="flex flex-col">
-                  {name && <b className="font-mono">{name}</b>}
-                  {texts.map((text, i) => (
-                    <span key={i}>{text}</span>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {findings.length > 0 && (
-          <>
-            <p className="text-[13px] text-ink-2">{t('install.warnings.message')}</p>
-            <FindingList findings={findings} showName header={findingsLabel(findings.length)} />
-          </>
-        )}
-      </>
-    );
-    foot = (
-      <Button variant="primary" onClick={() => (tab === 'url' ? onClose() : setView(null))}>
-        {t('install.done')}
-      </Button>
-    );
+    ({ title, body, foot } = auditViews.warnings(warnings, () =>
+      tab === 'url' ? onClose() : setView(null),
+    ));
   } else if (tab === 'search') {
     const visible = tag ? (results ?? []).filter((r) => r.tags?.includes(tag)) : (results ?? []);
     const hasTags = visible.some((r) => (r.tags?.length ?? 0) > 0);
@@ -966,6 +892,7 @@ export default function InstallDialog({
                   </span>
                 </div>
               ))}
+              {shown < visible.length && <div ref={setMoreMark} aria-hidden className="h-px" />}
             </div>
           </div>
           <div className="flex items-center justify-between gap-3">
@@ -989,11 +916,6 @@ export default function InstallDialog({
                 hasTags && <span>· {t('install.search.tagHint')}</span>
               )}
             </span>
-            {shown < visible.length && (
-              <Button variant="ghost" size="sm" onClick={() => setShown(shown + STEP)}>
-                {t('resources.showMore')}
-              </Button>
-            )}
           </div>
         </>
       );
@@ -1076,21 +998,37 @@ export default function InstallDialog({
           <label htmlFor={`${ids}src`}>{t('install.url.sourceLabel')}</label>
           <span className="ss-inp">
             <LinkIcon size={15} className="shrink-0 text-ink-3" />
-            <input
+            <SourceSuggestInput
               id={`${ids}src`}
               autoFocus
               value={source}
-              onChange={(e) => {
-                const command = parseSkillsAddCommand(e.target.value);
-                setSource(command?.source ?? e.target.value);
+              suggestions={usedSources}
+              countLabel={(n) => countLabel(kind, n)}
+              onChange={(value) => {
+                const command = parseSkillsAddCommand(value);
+                setSource(command?.source ?? value);
                 setWanted(command);
                 setFound(null);
               }}
-              onKeyDown={(e) => e.key === 'Enter' && !found && primary()}
+              onPick={(row) => {
+                setSource(row.value);
+                setBranch(row.branch);
+                setWanted(null);
+                setFound(null);
+                setNothing(null);
+                setFilledFrom({ source: row.value, count: row.count });
+              }}
+              onEnter={() => {
+                if (!found) primary();
+              }}
               placeholder="owner/repo"
             />
           </span>
-          <span className="hp">{t('install.url.sourceHint')}</span>
+          <span className="hp">
+            {filledFrom?.source === source
+              ? t('install.url.filledIn', { items: countLabel(kind, filledFrom.count) })
+              : t('install.url.sourceHint')}
+          </span>
         </div>
 
         {nothing === src && !found && !tracking && (

@@ -29,6 +29,8 @@ export const queryKeys = {
   projects: ['projects'] as const,
 
   diff: (target?: string) => ['diff', target ?? '__all'] as const,
+  diffChanges: (kind: string, name: string, file: string, targets: string[]) =>
+    ['diff-changes', kind, name, file, ...targets] as const,
   // Prefix: every target's diff, where `diff()` is only the all-targets one.
   diffAll: ['diff'] as const,
   collectScan: (target?: string) => ['collect-scan', target ?? '__all'] as const,
@@ -68,6 +70,8 @@ export const queryKeys = {
   missingConfigEntries: ['missing-config-entries'] as const,
   // Last update check, kept client-side (see UpdatePage) and shared by the Updates tab and its count.
   updateCheck: ['update-check'] as const,
+  // Skills the last full check found added upstream, kept client-side (see UpdatePage).
+  updateNewSkills: ['update-new-skills'] as const,
   // The default branch of each remote a check reached, kept client-side (see UpdatePage).
   defaultBranches: ['default-branches'] as const,
   syncMatrix: (target?: string) => ['sync-matrix', target ?? '__all'] as const,
@@ -179,6 +183,7 @@ export const staleTimes = {
   audit: 5 * 60 * 1000, // 5min — full audit scan, expensive
   auditSkill: 5 * 60 * 1000, // 5min — per-skill audit, rarely changes
   check: 60 * 1000, // 1min
+  pluginCheck: 24 * 60 * 60 * 1000, // 1 day — asks every Agent's CLI and the network; a change or the button checks sooner
   missingConfigEntries: 60 * 1000, // 1min
   syncMatrix: 30 * 1000, // 30s — changes after filter edits
   extras: 30 * 1000, // 30s — fast-changing like diff

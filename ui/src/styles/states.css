@@ -76,6 +76,7 @@
   .ss-preset:focus-visible,
   .ss-tint:focus-visible,
   .ss-r.link:focus-visible,
+  .ss-secnav .grp > button:focus-visible,
   .ss-counts > a:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -156,6 +157,10 @@
   }
   .ss-r.link:hover {
     background: var(--sunken);
+  }
+  /* A row whose fold sits right below on --sunken (Clean) hovers a step toward the ink, so the two stay apart. */
+  :root:not([data-theme='playful']) .ss-r.link:hover:has(+ .ss-r.fold) {
+    background: color-mix(in srgb, var(--sunken), var(--ink) 5%);
   }
   /* A row whose name is the link: the whole row lights up, as if the row were the link. */
   .ss-rl {

@@ -90,7 +90,7 @@ export extern "skillshare project" [
 # End project command
 
 def "nu-complete skillshare plugin" [] {
-    [add discover import unimport list inspect sync check update enable disable remove]
+    [add discover import unimport list inspect sync check update enable disable remove prune]
 }
 
 def "nu-complete skillshare mcp" [] {
@@ -98,7 +98,7 @@ def "nu-complete skillshare mcp" [] {
 }
 
 def "nu-complete skillshare mcp-target" [] {
-    [claude codex cursor vscode opencode kilocode grok antigravity amp claude-desktop cline copilot factory gemini goose hermes junie kiro lmstudio warp windsurf pi omp]
+    [claude codex cursor vscode opencode kilocode grok antigravity amp claude-desktop cline copilot factory gemini goose hermes junie kiro lmstudio openclaw warp windsurf pi omp]
 }
 
 def "nu-complete skillshare account-agent" [] {
@@ -176,6 +176,8 @@ export extern "skillshare plugin" [
     --name: string
     --source-ref: string
     --entry: string
+    --place
+    --no-place
     --revision: string
     --all(-a)
     --dry-run(-n)
@@ -370,6 +372,7 @@ export extern "skillshare install" [
     --force(-f)              # Overwrite existing
     --update(-u)             # Update if exists
     --dry-run(-n)            # Preview changes
+    --frozen                 # Fail unless skills match the lockfile
     --skip-audit             # Skip security audit
     --audit-verbose          # Verbose audit output
     --audit-threshold: string@"nu-complete skillshare audit-threshold"
@@ -611,6 +614,7 @@ export extern "skillshare update" [
     --diff                   # Show changes
     --audit-verbose          # Verbose audit output
     --prune                  # Prune items
+    --discover               # Also install skills added upstream
     --json                   # JSON output
     --group(-G): string      # Update by group
     --project(-p)            # Use project-level config

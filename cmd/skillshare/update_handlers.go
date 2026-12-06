@@ -32,14 +32,7 @@ func runTrackedRepoUpdate(uc *updateContext, repoPath string, onProgress func(st
 		if res.Audit == nil {
 			return
 		}
-		if res.AcceptedSkipped > 0 {
-			ui.Note(plural(res.AcceptedSkipped, "previously accepted finding") + " skipped")
-		}
-		for _, f := range res.Audit.Findings {
-			if !f.Acknowledged && audit.SeverityRank(f.Severity) <= audit.SeverityRank(res.Threshold) {
-				ui.Warning("[%s] %s (%s:%d)", f.Severity, f.ExplainedMessage(), f.File, f.Line)
-			}
-		}
+		printBlockingFindings(res.Audit, res.AcceptedSkipped, res.Threshold, trackedRepoName(uc, repoPath))
 	}
 
 	opts := update.TrackedRepoOptions{
@@ -56,9 +49,12 @@ func runTrackedRepoUpdate(uc *updateContext, repoPath string, onProgress func(st
 	declined := false
 	if ui.IsTTY() {
 		opts.Confirm = func(res *update.TrackedRepoResult) (bool, error) {
-			printAudit(res)
-			fmt.Printf("\n  Security findings at %s or above detected.\n", res.Threshold)
-			apply, err := ui.ConfirmAction("Apply anyway?", false)
+			var apply bool
+			var err error
+			ui.WithLivePaused(func() { // a batch update has a progress bar running
+				printAudit(res)
+				apply, err = ui.ConfirmAction("Apply anyway?", false)
+			})
 			declined = err == nil && !apply
 			return apply, err
 		}
@@ -79,13 +75,24 @@ func runTrackedRepoUpdate(uc *updateContext, repoPath string, onProgress func(st
 	}
 	var blocked *install.AuditGateError
 	if declined && errors.As(err, &blocked) && blocked.Rollback == install.CheckoutUnchanged {
-		ui.Note("Candidate rejected; checkout unchanged")
+		ui.Cancelled("applied")
+		uc.markDeclined(trackedRepoName(uc, repoPath))
 	}
 	var opErr *update.Error
 	if errors.As(err, &opErr) && opErr.Stage == update.StageStatus {
 		return res, &gitStatusError{err: opErr.Err}
 	}
 	return res, err
+}
+
+// trackedRepoName is the repository's path under the source, as the batch
+// lists it.
+func trackedRepoName(uc *updateContext, repoPath string) string {
+	name, err := filepath.Rel(uc.sourcePath, repoPath)
+	if err != nil {
+		return filepath.Base(repoPath)
+	}
+	return filepath.ToSlash(name)
 }
 
 func updateTrackedRepo(uc *updateContext, repoName string) (updateResult, error) {
@@ -140,6 +147,12 @@ func updateTrackedRepo(uc *updateContext, repoName string) (updateResult, error)
 	}
 
 	switch res.Status {
+	case update.StatusOffBranch:
+		err := &offBranchError{reason: install.OffBranchReason(res.Branch, res.TrackedBranch)}
+		printUpdateRow(ui.MarkFail, repoName, err.reason, 0)
+		fmt.Println()
+		ui.Next("git switch "+res.TrackedBranch, "run it in "+repoPath+", then update again")
+		return updateResult{skipped: 1, items: []updateJSONItem{{Name: repoName, Type: "repo", Status: "skipped", Error: err.reason}}}, err
 	case update.StatusDirty:
 		files, _ := git.GetDirtyFiles(repoPath)
 		printUpdateRow(ui.MarkFail, repoName, "uncommitted changes", 0)
@@ -287,6 +300,7 @@ func updateRegularSkill(uc *updateContext, skillName string) (updateResult, erro
 	}
 
 	spinner.Stop()
+	uc.noteNewUpstream(result.NewUpstream)
 	if result.Action == "up-to-date" {
 		printUpdateRow(ui.MarkOK, skillName, "no upstream changes to merge", time.Since(startUpdate))
 		return updateResult{upToDate: 1}, nil
@@ -302,7 +316,10 @@ func updateRegularSkill(uc *updateContext, skillName string) (updateResult, erro
 		renderHashDiffSummary(beforeHashes, afterHashes)
 	}
 
-	ui.Next("skillshare sync", "link the changes into your targets")
+	// updateSingleSkill prints this with what the update found upstream.
+	if len(uc.newUpstream) == 0 {
+		ui.Next("skillshare sync", "link the changes into your targets")
+	}
 
 	if modified {
 		return updateResult{updated: 1, items: []updateJSONItem{{Name: skillName, Type: "skill", Status: "merged"}}}, nil
@@ -337,8 +354,18 @@ func updateTrackedRepoQuick(uc *updateContext, repoPath string) (bool, *audit.Re
 	if err != nil {
 		return false, res.Audit, err
 	}
+	if res.Status == update.StatusOffBranch {
+		return false, nil, &offBranchError{reason: install.OffBranchReason(res.Branch, res.TrackedBranch)}
+	}
 	return res.Status == update.StatusUpdated, res.Audit, nil
 }
+
+// offBranchError is a tracked repo that update skipped because its checkout
+// is not on the branch it tracks (#1172). Pulling would merge upstream into
+// the checked-out branch, so neither --force nor --all pulls it.
+type offBranchError struct{ reason string }
+
+func (e *offBranchError) Error() string { return "not on the tracked branch: " + e.reason }
 
 // updateSkillFromMeta updates a skill using its metadata in batch mode.
 // Output is suppressed; caller handles display via progress bar.
@@ -380,6 +407,7 @@ func updateSkillFromMeta(uc *updateContext, skillPath string, cachedMeta *instal
 	if err != nil {
 		return false, nil, err
 	}
+	uc.noteNewUpstream(result.NewUpstream)
 
 	return true, result, nil
 }

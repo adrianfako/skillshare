@@ -15,6 +15,7 @@ import (
 
 	"skillshare/internal/config"
 	"skillshare/internal/install"
+	"skillshare/internal/plugin"
 	"skillshare/internal/sourcewalk"
 	"skillshare/internal/version"
 )
@@ -41,6 +42,8 @@ type Server struct {
 
 	// pluginStop asks the running plugin batch update to start no further plugins.
 	pluginStop atomic.Bool
+	// pluginReads lets the dashboard's Agent list and update check share each Agent's CLI run.
+	pluginReads plugin.HostReads
 
 	// discoveries keeps the clone a skill listing made for the install that follows.
 	discoveries discoveryCache
@@ -562,9 +565,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/sync-matrix/preview", s.handleSyncMatrixPreview)
 
 	// Sync
-	s.mux.HandleFunc("POST /api/sync", s.handleSync)
+	s.mux.HandleFunc("POST /api/sync", withLongWriteDeadline(s.handleSync))
 	s.mux.HandleFunc("GET /api/diff/stream", s.handleDiffStream)
 	s.mux.HandleFunc("GET /api/diff", s.handleDiff)
+	s.mux.HandleFunc("GET /api/diff/changes", s.handleDiffChanges)
 
 	// Collect
 	s.mux.HandleFunc("GET /api/collect/scan", s.handleCollectScan)
@@ -645,6 +649,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/plugins/discover", s.requireLocalPlugin(s.handlePluginDiscover))
 	s.mux.HandleFunc("POST /api/plugins/preview", s.requireLocalPlugin(s.handlePluginPreview))
 	s.mux.HandleFunc("POST /api/plugins/apply", s.requireLocalPlugin(s.handlePluginApply))
+	s.mux.HandleFunc("GET /api/plugins/hosts/stream", s.requireLocalPlugin(s.handlePluginHostsStream))
 	s.mux.HandleFunc("GET /api/plugins/check/stream", s.requireLocalPlugin(s.handlePluginCheckStream))
 	s.mux.HandleFunc("POST /api/plugins/update/stream", s.requireLocalPlugin(s.handlePluginUpdateStream))
 	s.mux.HandleFunc("POST /api/plugins/update/stop", s.requireLocalPlugin(s.handlePluginUpdateStop))
@@ -654,6 +659,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/mcp/costs", s.requireLocalMCP(s.handleMCPCosts))
 	s.mux.HandleFunc("POST /api/mcp/probe", s.requireLocalMCP(s.handleMCPProbe))
 	s.mux.HandleFunc("POST /api/mcp/preview", s.requireLocalMCP(s.handleMCPPreview))
+	s.mux.HandleFunc("GET /api/mcp/changes", s.requireLocalMCP(s.handleMCPChanges))
 	s.mux.HandleFunc("POST /api/mcp/render", s.requireLocalMCP(s.handleMCPRender))
 	s.mux.HandleFunc("POST /api/mcp/import", s.requireLocalMCP(s.handleMCPImport))
 	s.mux.HandleFunc("POST /api/mcp/restore", s.requireLocalMCP(s.handleMCPRestore))
@@ -662,6 +668,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/hooks", s.requireLocalHooks(s.handleHooksList))
 	s.mux.HandleFunc("POST /api/hooks", s.requireLocalHooks(s.handleHooksConfigure))
 	s.mux.HandleFunc("POST /api/hooks/preview", s.requireLocalHooks(s.handleHooksPreview))
+	s.mux.HandleFunc("GET /api/hooks/changes", s.requireLocalHooks(s.handleHooksChanges))
 	s.mux.HandleFunc("POST /api/hooks/render", s.requireLocalHooks(s.handleHooksRender))
 	s.mux.HandleFunc("POST /api/hooks/import", s.requireLocalHooks(s.handleHooksImport))
 	s.mux.HandleFunc("POST /api/hooks/native", s.requireLocalHooks(s.handleHooksNativeApply))
