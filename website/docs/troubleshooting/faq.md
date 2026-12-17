@@ -1,5 +1,6 @@
 ---
 sidebar_position: 4
+description: Answers to frequent skillshare questions about how it differs from plain symlinks, installation, sync, targets, tracked repos, performance, backups, agents and security.
 ---
 
 # FAQ
@@ -390,7 +391,7 @@ See [Agents](/docs/understand/agents) for the full comparison and the agent file
 
 ### Which targets support agents?
 
-Out of the box: `claude`, `cursor`, `augment`, `opencode` (plus the `universal` alias). Other targets are silently skipped during agent sync with a `No agents folder: <targets>` warning. You can add an agent path manually by editing `config.yaml`:
+Out of the box: the targets in [Agents — Supported Targets](/docs/understand/agents#supported-targets). Other targets are skipped during agent sync with a `No agents folder: <targets>` warning. You can add an agent path manually by editing `config.yaml`:
 
 ```yaml
 targets:

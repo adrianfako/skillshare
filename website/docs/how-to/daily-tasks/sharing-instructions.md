@@ -1,5 +1,6 @@
 ---
 sidebar_position: 11
+description: How to use the skillshare ui dashboard to view and edit each tool's instruction file, convert CLAUDE.md to AGENTS.md, and link several tools to one shared AGENTS.md.
 ---
 
 # Share one AGENTS.md across your tools
@@ -85,6 +86,8 @@ skillshare knows these instruction files:
 | warp | `~/.agents/AGENTS.md` (the same file as universal) | `AGENTS.md` | No |
 | windsurf | `~/.codeium/windsurf/memories/global_rules.md` (first 6,000 characters) | `AGENTS.md` | No |
 | zed | `~/.config/zed/AGENTS.md` | `AGENTS.md` | No |
+
+With `XDG_CONFIG_HOME` or a tool's own folder variable such as `OPENCODE_CONFIG_DIR` set, some `~/.config` paths above move, such as OpenCode's; see [Targets under `~/.config`](../../reference/targets/supported-targets.md#targets-under-config).
 
 A [second account](../../reference/targets/configuration.md#agent-config-dir) of
 Claude, Codex or Pi reads the same file inside its own config directory, for example

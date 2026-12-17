@@ -6,6 +6,7 @@ import { AlertCircle, AlertTriangle, Puzzle, Search, X } from 'lucide-react';
 import { api } from '../../api/client';
 import type { AnalyzeSkill, AnalyzeTarget, AnalyzeTargetUsage } from '../../api/client';
 import AgentIcon from '../AgentIcon';
+import { targetLabel } from '../mcp/mcpView';
 import AgentTile from '../AgentTile';
 import Button from '../Button';
 import { Checkbox } from '../Checkbox';
@@ -18,6 +19,7 @@ import { formatSkillDisplayName } from '../../lib/resourceNames';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { segSlide } from '../../lib/segSlide';
 import CostSortHeader from './CostSortHeader';
+import SkillListingWarning from './SkillListingWarning';
 import { kTokens, nextCostSort, sortSkillCosts, type SkillCostSort } from './contextCost';
 
 const STEP = 100;
@@ -170,6 +172,10 @@ export default function SkillCostPanel({ actions }: { actions: HTMLElement | nul
           />,
           actions,
         )}
+
+      {current.skill_listing?.map((w) => (
+        <SkillListingWarning key={w.target} warning={w} />
+      ))}
 
       <div className={`ss-counts ${usage ? '!grid-cols-4' : '!grid-cols-3'}`}>
         <div>
@@ -413,13 +419,41 @@ export default function SkillCostPanel({ actions }: { actions: HTMLElement | nul
         {usage && (
           <>
             <br />
-            {t('analyze.footnoteUsage', { days: usage.days })}
+            {usage.from?.length ? (
+              <UsageFrom target={current.name} days={usage.days} agents={usage.from} />
+            ) : (
+              t('analyze.footnoteUsage', { days: usage.days })
+            )}
+            {usage.shared?.length ? (
+              <>
+                <br />
+                {t('analyze.footnoteUsageShared', { targets: usage.shared.join(', ') })}
+              </>
+            ) : null}
           </>
         )}
       </p>
 
       {detail && <SkillDialog skill={detail} usage={usage} onClose={() => setDetail(null)} />}
     </div>
+  );
+}
+
+/** Which agents' logs counted a target that keeps none, drawn as their logos; the locale decides where they go. */
+function UsageFrom({ target, days, agents }: { target: string; days: number; agents: string[] }) {
+  const [before, after] = useT()('analyze.footnoteUsageFrom', { target, days }).split('{agents}');
+  return (
+    <>
+      {before}
+      <span className="inline-flex gap-1 align-[-3px]">
+        {agents.map((agent) => (
+          <span key={agent} role="img" aria-label={targetLabel(agent)} title={targetLabel(agent)}>
+            <AgentIcon target={agent} size={15} />
+          </span>
+        ))}
+      </span>
+      {after}
+    </>
   );
 }
 

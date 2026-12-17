@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **Dernière version** : v0.37.1 — `skillshare plugin prune --target omp` supprime les marketplaces et le cache Oh My Pi laissés par les mises à jour précédentes et que plus rien n'utilise, et une mise à jour OMP télécharge désormais la nouvelle version avant de retirer l'ancienne, si bien qu'un téléchargement échoué laisse le plugin installé. `update` ignore un dépôt suivi extrait sur une autre branche que celle qu'il enregistre au lieu d'y fusionner, `plugin enable` et `disable` échouent pour une cible où le plugin n'a pas de liaison, et les dossiers Python `__pycache__` que laissent les scripts d'un plugin ne bloquent plus le sync. [Référence de plugin →](https://skillshare.runkids.cc/docs/reference/commands/plugin) · [Toutes les versions →](https://github.com/runkids/skillshare/releases)
+> **Dernière version** : v0.38.7 — L'audit de sécurité vérifie désormais l'éditeur qu'un skill annonce avant que `install` et `update` ne le conservent, et lit les liens placés dans d'autres liens ou entre crochets. `update` accepte un dépôt suivi dont les fichiers correspondent déjà à l'upstream, par exemple copiés par une synchronisation de fichiers, et `update --json` nomme chaque skill bloqué par l'audit. `sync` compare les listes de skills à la fenêtre de contexte des modèles actuels (1M pour Claude Code), et la formule Homebrew installe l'autocomplétion du shell. [Référence d'update →](https://skillshare.runkids.cc/docs/reference/commands/update) · [Toutes les versions →](https://github.com/runkids/skillshare/releases)
 
 ## Pourquoi skillshare
 
@@ -262,7 +262,7 @@ skillshare hooks sync
 ```bash
 skillshare plugin add                 # guidé : source, plugin, targets, revue
 skillshare plugin add owner/repo --target claude --target codex --no-tui
-skillshare sync plugins --dry-run     # les plugins se synchronisent à part de sync --all
+skillshare sync plugins --dry-run     # sync --all inclut les plugins uniquement avec --plugins
 ```
 
 Les installations natives existantes peuvent être reprises avec `plugin import`.
