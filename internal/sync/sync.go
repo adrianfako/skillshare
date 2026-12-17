@@ -35,6 +35,7 @@ type DiscoveredSkill struct {
 	DescTokens     int         // Estimated tokens of name + description (populated when collectContext)
 	BodyTokens     int         // Estimated tokens of body (populated when collectContext)
 	Description    string      // Frontmatter description text (populated when collectContext)
+	ManualOnly     bool        // disable-model-invocation: true (populated when collectContext)
 	LintIssues     []LintIssue // Lint issues (populated when collectContext)
 	Disabled       bool        // Whether this skill is ignored by .skillignore
 	Local          bool        // Found in a target folder rather than the source; see TargetSkills
@@ -98,13 +99,16 @@ func DiscoverSourceSkills(sourcePath string, walk ...sourcewalk.Options) ([]Disc
 // (name+description chars, body chars) in a single pass. Avoids re-reading
 // SKILL.md files in a separate analysis phase. Skills disabled by .skillignore
 // are kept with Disabled=true, since a symlink-mode target still loads them;
-// TargetSkills drops them for every other mode.
-func DiscoverSourceSkillsForAnalyze(sourcePath string, walk ...sourcewalk.Options) ([]DiscoveredSkill, error) {
+// TargetSkills drops them for every other mode. ignorePatterns are the
+// copy-sync file ignores (EffectiveFileIgnorePatterns); the hidden-files rule
+// skips what they match, since sync never copies it.
+func DiscoverSourceSkillsForAnalyze(sourcePath string, ignorePatterns []string, walk ...sourcewalk.Options) ([]DiscoveredSkill, error) {
 	skills, _, _, err := discoverSourceSkillsInternal(sourcePath, discoverOptions{
 		walk:             walkOptions(walk),
 		parseFrontmatter: true,
 		collectContext:   true,
 		includeIgnored:   true,
+		fileIgnore:       compileFileIgnore(ignorePatterns),
 	})
 	return skills, err
 }
@@ -563,6 +567,24 @@ func IsSymlinkToSource(targetPath, sourcePath string) bool {
 	return utils.PathsEqual(canonLink, canonSource)
 }
 
+// MergeLinkMatches compares relative links by filesystem identity, while
+// preserving the lexical comparison used for absolute links and junctions.
+func MergeLinkMatches(targetPath, sourcePath string) (bool, error) {
+	raw, err := os.Readlink(targetPath)
+	if err == nil && !filepath.IsAbs(raw) {
+		return utils.SameDir(targetPath, sourcePath), nil
+	}
+	if err != nil {
+		raw, err = utils.ResolveLinkTarget(targetPath)
+		if err != nil {
+			return false, err
+		}
+	}
+	raw = filepath.Clean(raw)
+	source, _ := filepath.Abs(sourcePath)
+	return utils.PathsEqual(raw, source), nil
+}
+
 // ensureRealTargetDir handles symlink→merge/copy conversion and verifies the
 // target directory exists. Returns an error if the directory is missing or
 // inaccessible (never auto-creates to catch typos).
@@ -690,13 +712,11 @@ func SyncTargetMergeWithSkillsOptions(name string, target config.TargetConfig, a
 			// Something exists at target path
 			if utils.IsSymlinkOrJunction(targetSkillPath) {
 				// It's a symlink/junction - check if it points to source
-				absLink, err := utils.ResolveLinkTarget(targetSkillPath)
+				matches, err := MergeLinkMatches(targetSkillPath, skill.SourcePath)
 				if err != nil {
 					return nil, fmt.Errorf("failed to resolve link target for %s: %w", activeName, err)
 				}
-				absSource, _ := filepath.Abs(skill.SourcePath)
-
-				if utils.PathsEqual(absLink, absSource) {
+				if matches {
 					rawDest, _ := os.Readlink(targetSkillPath)
 					if !linkNeedsReformat(rawDest, relative) {
 						// Already correctly linked with correct format

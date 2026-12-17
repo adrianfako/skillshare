@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **最新版本**：v0.37.1 — `skillshare plugin prune --target omp` 会删除之前更新留下、已经没有任何地方使用的 Oh My Pi marketplace 和缓存；OMP 更新现在会先下载新版本再移除旧版本，下载失败时 plugin 仍保持安装。`update` 遇到检出在其他分支（不是它记录的分支）的跟踪仓库会跳过，不再合并进去；`plugin enable` 和 `disable` 对 plugin 没有绑定的目标会直接失败；plugin 脚本留下的 Python `__pycache__` 文件夹不再挡住 sync。 [plugin 命令参考 →](https://skillshare.runkids.cc/zh-Hans/docs/reference/commands/plugin) · [更新记录 →](https://skillshare.runkids.cc/changelog)
+> **最新版本**：v0.38.7 — 安全审计现在会在 `install` 和 `update` 保留 skill 之前，先检查它声称的发布者，也会检查包在其他链接或方括号里的链接。跟踪仓库的文件如果已经和上游相同（例如由文件同步工具复制过来），`update` 现在会接受它；`update --json` 也会列出每个被审计拦下的 skill。`sync` 改用当前模型的 context window 来比较 skill 列表（Claude Code 是 1M），Homebrew formula 也会安装 shell 自动补全。 [update 参考 →](https://skillshare.runkids.cc/zh-Hans/docs/reference/commands/update) · [更新记录 →](https://skillshare.runkids.cc/changelog)
 
 ## 为什么用 skillshare
 
@@ -261,7 +261,7 @@ skillshare hooks sync
 ```bash
 skillshare plugin add                 # 引导式：来源、plugin、target、确认
 skillshare plugin add owner/repo --target claude --target codex --no-tui
-skillshare sync plugins --dry-run     # plugin 的同步独立于 sync --all
+skillshare sync plugins --dry-run     # sync --all 仅在加 --plugins 时包含 plugin
 ```
 
 工具里已经装好的 plugin 可以用 `plugin import` 纳入管理。

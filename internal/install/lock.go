@@ -61,17 +61,6 @@ func (l *Lock) CommitFor(name, source string) string {
 	return ""
 }
 
-// MovePin re-keys the pin of a skill that moved to another path and reports
-// whether there was one.
-func (l *Lock) MovePin(oldName, newName string) bool {
-	pin, ok := l.Skills[oldName]
-	if ok {
-		delete(l.Skills, oldName)
-		l.Skills[newName] = pin
-	}
-	return ok
-}
-
 // MoveLockPins re-keys the pins of the skills in moves (old path to new path)
 // in dir's lockfile and saves it when one changed.
 func MoveLockPins(dir string, moves map[string]string) error {
@@ -79,12 +68,28 @@ func MoveLockPins(dir string, moves map[string]string) error {
 	if err != nil {
 		return err
 	}
-	changed := false
-	for from, to := range moves {
-		changed = lock.MovePin(from, to) || changed
-	}
-	if !changed {
+	if len(lock.Skills) == 0 || len(moves) == 0 {
 		return nil
+	}
+	moved := make(map[string]LockEntry)
+	var removed []string
+	for from, to := range moves {
+		if from == to {
+			continue
+		}
+		if pin, ok := lock.Skills[from]; ok {
+			removed = append(removed, from)
+			moved[to] = pin
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	for _, from := range removed {
+		delete(lock.Skills, from)
+	}
+	for to, pin := range moved {
+		lock.Skills[to] = pin
 	}
 	return lock.Save(dir)
 }

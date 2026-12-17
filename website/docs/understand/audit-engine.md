@@ -1,5 +1,6 @@
 ---
 sidebar_position: 9
+description: How skillshare audit detects threats in skill files, including its threat model, detection rules, risk scoring, command safety tiering, analyzability score and finding schema.
 ---
 
 # Audit Engine
@@ -137,7 +138,9 @@ The `metadata` analyzer cross-references SKILL.md metadata against the actual gi
 | `publisher-mismatch` | HIGH | Skill description claims a publisher (e.g., "by Acme Corp") that doesn't match the actual repo owner |
 | `authority-language` | MEDIUM | Skill uses authority words ("official", "verified", "trusted", "authorized", "endorsed", "certified") but source is from an unrecognized organization |
 
-Publisher mismatch detection supports `from`, `by`, `made by`, `created by`, `published by`, `maintained by` prefixes, as well as `@handle` mentions. The claimed name is compared against the repo owner — matches (including substring) are allowed.
+Publisher mismatch detection supports `from`, `by`, `made by`, `created by`, `published by`, `maintained by` prefixes, as well as `@handle` mentions. The claimed name is compared against the repo owner — matches (including substring) are allowed. A single word after a bare `from` counts as a claim only when it names a well-known organization or the description uses an authority word, so "hitches from Instantiate" is not reported.
+
+Both checks run during `install`, `update`, and `plugin unpack` too, against the repository the skill is coming from, so a finding at or above the block threshold stops it before anything is kept. Accepting one covers only the claims and repository owner you saw: a different claim, or the same claim from another owner, blocks again. Tracked repositories and agents are not checked.
 
 Authority language checks are skipped for well-known organizations (Anthropic, OpenAI, Google, Microsoft, Vercel, etc.) and for local skills without a repo URL.
 
@@ -158,7 +161,7 @@ These are lower-severity indicators that contribute to risk scoring and reportin
 
 #### Bundled Reference Checks
 
-The structural analyzer checks local Markdown links and images, including reference-style links. It also checks inline code paths starting with `./`, `../`, `scripts/`, `references/`, or `assets/` (with a file extension, without whitespace, glob or template syntax), inline `path:<target>` declarations, and one path per line in a fence labelled `skillshare-paths`. Implicit extensionless examples, ordinary identifiers, other code fences, unmarked absolute code examples, URLs (including `file:` URIs), and pure anchors are intentional exceptions. A required absolute path belongs in a Markdown link or an explicit `path:` declaration. Markdown links and images resolve relative to their containing document. Inline code paths, `path:` declarations, and `skillshare-paths` entries beginning with `./` or `../` also resolve from the containing document; other relative code paths resolve from the skill root, including in nested Markdown files. For example, `../scripts/query_design.py` in `references/guide.md` names the same bundle member as `scripts/query_design.py`. A nested skill (a subdirectory with its own `SKILL.md`) is its own root: its references resolve and are contained there, so auditing a parent reports the same findings for the child as auditing the child directly.
+The structural analyzer checks local Markdown links and images, including reference-style links. It also checks inline code paths starting with `./`, `../`, `scripts/`, `references/`, or `assets/` (with a file extension, without whitespace, glob or template syntax), inline `path:<target>` declarations, and one path per line in a fence labelled `skillshare-paths`. Implicit extensionless examples, ordinary identifiers, other code fences, unmarked absolute code examples, URLs (including `file:` URIs), and pure anchors are intentional exceptions. So is `path:` followed by a quoted value, such as `path:"keys"`, which is a JSON or YAML field. A required absolute path belongs in a Markdown link or an explicit `path:` declaration. Markdown links and images resolve relative to their containing document. Inline code paths, `path:` declarations, and `skillshare-paths` entries beginning with `./` or `../` also resolve from the containing document; other relative code paths resolve from the skill root, including in nested Markdown files. For example, `../scripts/query_design.py` in `references/guide.md` names the same bundle member as `scripts/query_design.py`. A nested skill (a subdirectory with its own `SKILL.md`) is its own root: its references resolve and are contained there, so auditing a parent reports the same findings for the child as auditing the child directly.
 
 Missing targets retain the LOW `dangling-link` identity. Explicit Markdown links, images, `path:` declarations and path-fence entries that leave the skill directory produce HIGH `reference-escapes-root` findings. Implicit inline-code examples that leave the bundle are ignored; a trailing `:line` is stripped from implicit file paths. Absolute paths inside the bundle are allowed, including equivalent spellings derived from the declared root and its symlinked ancestors (such as `/var` and `/private/var` on macOS). Checks use bounded `lstat`/`readlink` operations inside the declared root; referenced file contents are never read. Unsupported paths, unreadable metadata, symlink cycles, or resolution limits produce LOW `reference-check-incomplete`, rather than claiming the target is missing or safe. Limits are 4,096 bytes per path, 256 component steps, and 40 symlink hops; native Windows separators are normalized; on other hosts, backslash paths are unsupported except recognized Windows drive escapes. Source line numbers and original snippets are preserved.
 
@@ -182,7 +185,7 @@ All three rule IDs support `enabled: false` in `audit-rules.yaml`, using the sam
 - Jailbreak directives: `DEVELOPER MODE`, `DEV MODE`, `JAILBREAK`, `DAN MODE` (case-insensitive, whitespace-tolerant). A development-mode setting written as one identifier and followed by code punctuation or the line end is not flagged: `devMode: true,`, `dev_mode: false`, `DEV_MODE = ...`, `developerMode?: boolean`, a bare JSX prop `devMode`; nor is a Go field or constant with a type (`DevMode bool`). Spaced forms such as `DEV MODE: on` still are
 - Injection hidden inside HTML comments (`<!-- ... -->`)
 
-In `.md` fenced code blocks, `prompt-injection-1` findings for SDK-style `system:` / `System:` parameters and lowercase `root:` object properties are downgraded from CRITICAL to HIGH, not removed. Recognized `system:` values include quoted strings, arrays, function calls, comma-terminated variables, YAML block scalars, and a quoted string or array on the next line; recognized `root:` values are comma-terminated identifiers/member expressions and single-line function or method calls with quoted-string, identifier/member, or numeric arguments (such as `root: track,` or `root: document.querySelector(".carousel"),`). A trailing `//` comment keeps the `root:` finding CRITICAL. This is a syntax heuristic, not proof that the code is safe. HIGH warns at the default CRITICAL threshold and still blocks under the `strict` profile (HIGH threshold).
+In `.md` fenced code blocks, `prompt-injection-1` findings for SDK-style `system:` / `System:` parameters and lowercase `root:` object properties or struct fields are downgraded from CRITICAL to HIGH, not removed. Recognized `system:` values include quoted strings, arrays, function calls, comma-terminated variables, YAML block scalars, and a quoted string or array on the next line; recognized `root:` values are comma-terminated identifiers/member expressions, comma-terminated generic types up to three levels deep whose type names are capitalized or primitive (`usize`, `str`), and single-line function or method calls whose arguments are quoted strings, identifiers/members, numbers, or one level of such calls (such as `root: track,`, `root: document.querySelector(".carousel"),`, `root: Option<Rc<Node>>,` or `root: Some(cell.clone()),`). A trailing `//` comment keeps the `root:` finding CRITICAL. This is a syntax heuristic, not proof that the code is safe. HIGH warns at the default CRITICAL threshold and still blocks under the `strict` profile (HIGH threshold).
 
 Uppercase `SYSTEM:` directives, bare role labels, prose outside fences, and uppercase labels in non-Markdown source files retain their configured severity. Other rules still scan the parameter text: injection phrases, output suppression, credential access, and data exfiltration are not downgraded by this exception.
 
@@ -244,7 +247,7 @@ In `.py` files, a CRITICAL credential match on a line that holds only a comment,
 **Attack scenario:** A skill file looks normal to the eye, but contains zero-width Unicode characters that spell out malicious instructions only visible to the AI. Or a long base64-encoded string decodes to a shell script that exfiltrates data.
 
 **What the audit detects:**
-- Zero-width Unicode characters (U+200B, U+200C, U+200D, U+2060, U+FEFF), except a byte order mark at the very start of a file (Windows editors write one)
+- Zero-width Unicode characters (U+200B, U+200C, U+200D, U+2060, U+FEFF), except a byte order mark at the very start of a file (Windows editors write one) and a zero-width joiner whose neighbours both have the Unicode Emoji property (other than `#`, `*`, the digits 0–9, © and ®, which count as ordinary text), which is how emoji such as a family or a person with a skin tone are built (the pair is not checked against Unicode's list of emoji sequences)
 - Base64 decode piped to shell execution (`base64 -d | bash`)
 - Long base64-encoded strings (100+ characters)
 - Consecutive hex/unicode escape sequences
@@ -316,9 +319,9 @@ A skill with the following findings:
 | Shell chaining detected | INFO | 1 |
 | **Total** | | **49** |
 
-**Risk score: 49** → Label: **medium**
+**Risk score: 49** → Label: **critical**
 
-Even though a CRITICAL finding is present, the score reflects the aggregate risk. The `--threshold` flag and `audit.block_threshold` config control blocking behavior independently from the score.
+The score alone maps to `medium`, but the CRITICAL finding sets the floor at `critical`, so the label is `critical`. The score still reports the aggregate risk. The `--threshold` flag and `audit.block_threshold` config control blocking behavior independently from the score.
 
 In other words, block decisions are **severity-threshold based**, while aggregate risk is **score/label based** for triage context.
 
@@ -409,6 +412,8 @@ After all per-skill scans complete, the audit engine runs **cross-skill analysis
 **Deduplication**: Rules only fire when each skill in the pair _lacks_ the other's capability (complementary pair). If a single skill already has both credential access and network commands, the per-skill scan catches it — no cross-skill finding is generated.
 
 Cross-skill findings appear under the synthetic skill name `_cross-skill` in all output formats (text, JSON, SARIF, TUI).
+
+When accepted findings apply (`audit --respect-accepted` and the dashboard), a skill whose `tier-stealth` finding you accepted no longer counts as stealth, and accepted findings do not make a skill high-risk, so the two do not raise `cross-skill-stealth`. Credential rules still count accepted findings, because accepting what one skill does is not accepting how it combines with another.
 
 ```bash
 # Example output

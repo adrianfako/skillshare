@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **Neueste Version**: v0.37.1 — `skillshare plugin prune --target omp` entfernt die Oh-My-Pi-Marketplaces und den Cache, die frühere Updates zurückgelassen haben und die nichts mehr nutzt, und ein OMP-Update lädt die neue Version jetzt herunter, bevor es die alte entfernt, sodass das Plugin bei einem fehlgeschlagenen Download installiert bleibt. `update` überspringt ein getracktes Repo, das auf einem anderen als dem gespeicherten Branch ausgecheckt ist, statt hineinzumergen, `plugin enable` und `disable` schlagen für ein Ziel fehl, für das das Plugin keine Bindung hat, und Python-`__pycache__`-Ordner, die die Skripte eines Plugins hinterlassen, blockieren den Sync nicht mehr. [Plugin-Referenz →](https://skillshare.runkids.cc/docs/reference/commands/plugin) · [Alle Releases →](https://github.com/runkids/skillshare/releases)
+> **Neueste Version**: v0.38.7 — Die Sicherheitsprüfung kontrolliert jetzt, welchen Herausgeber ein Skill angibt, bevor `install` und `update` ihn behalten, und liest auch Links, die in anderen Links oder Klammern stehen. `update` akzeptiert ein verfolgtes Repository, dessen Dateien bereits dem Upstream entsprechen, etwa weil eine Dateisynchronisierung sie kopiert hat, und `update --json` nennt jeden Skill, den die Prüfung blockiert hat. `sync` vergleicht Skill-Listen mit dem Kontextfenster aktueller Modelle (1M bei Claude Code), und die Homebrew-Formel installiert Shell-Vervollständigungen. [Update-Referenz →](https://skillshare.runkids.cc/docs/reference/commands/update) · [Alle Releases →](https://github.com/runkids/skillshare/releases)
 
 ## Warum skillshare
 
@@ -262,7 +262,7 @@ skillshare hooks sync
 ```bash
 skillshare plugin add                 # geführt: Quelle, Plugin, Targets, Prüfung
 skillshare plugin add owner/repo --target claude --target codex --no-tui
-skillshare sync plugins --dry-run     # Plugins werden getrennt von sync --all synchronisiert
+skillshare sync plugins --dry-run     # sync --all enthält Plugins nur mit --plugins
 ```
 
 Bestehende native Installationen lassen sich mit `plugin import` übernehmen.

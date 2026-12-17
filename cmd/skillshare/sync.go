@@ -13,6 +13,7 @@ import (
 	"skillshare/internal/backup"
 	"skillshare/internal/config"
 	"skillshare/internal/hooks"
+	"skillshare/internal/listing"
 	"skillshare/internal/mcp"
 	"skillshare/internal/oplog"
 	"skillshare/internal/skillignore"
@@ -48,8 +49,12 @@ type syncJSONOutput struct {
 	ContextCost   *contextCostJSON       `json:"context_cost,omitempty"`
 	MCP           *mcp.Result            `json:"mcp,omitempty"`
 	Hooks         *hooks.Result          `json:"hooks,omitempty"`
+	Plugins       *syncPluginsJSON       `json:"plugins,omitempty"`
+	// Agents is one row per agent target, with --all.
+	Agents []syncJSONTargetDetail `json:"agents,omitempty"`
 	// Warnings lists source links the run did not follow; a run that kept
-	// target entries because a link was unavailable says so here.
+	// target entries because a link was unavailable says so here. A project
+	// whose Git info/exclude could not be updated is listed too.
 	Warnings []string `json:"warnings,omitempty"`
 }
 
@@ -63,6 +68,17 @@ type syncJSONTargetDetail struct {
 	Error   string `json:"error,omitempty"`
 	// SkillsOff is true for a target with skills switched off (nothing synced).
 	SkillsOff bool `json:"skills_off,omitempty"`
+	// Warnings are the lines text output prints under the target, such as an
+	// include filter that matches nothing or a failed prune.
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// syncAgentsJSONOutput is the --json output of sync agents.
+type syncAgentsJSONOutput struct {
+	Agents   []syncJSONTargetDetail `json:"agents"`
+	Duration string                 `json:"duration"`
+	// Error is the error the run ended with, such as an unreadable agents source.
+	Error string `json:"error,omitempty"`
 }
 
 // syncModeStats aggregates per-target sync results for UI summary.
@@ -92,16 +108,21 @@ func cmdSync(args []string) error {
 	}
 
 	// Extract --all flag before mode parsing
-	hasAll := false
+	hasAll, withPlugins := false, false
 	var filteredArgs []string
 	for _, a := range args {
 		if a == "--all" {
 			hasAll = true
+		} else if a == "--plugins" {
+			withPlugins = true
 		} else {
 			filteredArgs = append(filteredArgs, a)
 		}
 	}
 	args = filteredArgs
+	if withPlugins && !hasAll {
+		return fmt.Errorf("--plugins only works with --all; to sync plugins alone, run: skillshare sync plugins")
+	}
 
 	start := time.Now()
 
@@ -130,6 +151,11 @@ func cmdSync(args []string) error {
 	kind, rest := parseKindArg(rest)
 
 	dryRun, force, jsonOutput, quiet := parseSyncFlags(rest)
+	if mode == modeProject {
+		if err := prepareProject(cwd, jsonOutput, !dryRun); err != nil {
+			return err
+		}
+	}
 
 	var mcpResult *mcp.Result
 	var mcpService *mcp.Service
@@ -256,6 +282,25 @@ func cmdSync(args []string) error {
 		return finishHooks(finishMCP(previous))
 	}
 
+	// syncPluginsStep runs plugin sync after every other kind, as `sync plugins` does.
+	// It is opt-in (--all --plugins): each Agent's native installer runs.
+	var pluginsResult *syncPluginsJSON
+	syncPluginsStep := func(previous error) error {
+		if !withPlugins {
+			return previous
+		}
+		// Plugins wait for every earlier step, extras included, to succeed.
+		if previous != nil {
+			if !jsonOutput {
+				ui.Warning("Plugins were not synced because an earlier sync step failed")
+			}
+			return previous
+		}
+		var stepErr error
+		pluginsResult, stepErr = runSyncPlugins(mode, dryRun, jsonOutput)
+		return stepErr
+	}
+
 	prevDiagOutput := sync.DiagOutput
 	if jsonOutput {
 		sync.DiagOutput = io.Discard
@@ -277,12 +322,14 @@ func cmdSync(args []string) error {
 		stats.ProjectScope = true
 
 		// Append agent sync when kind=all or --all
+		var agentRows []syncJSONTargetDetail
 		if kind == kindAll || hasAll {
-			agentFailed, agentErr := syncAgentsProject(cwd, invalid, dryRun, force, jsonOutput, start)
+			agentStats, agentErr := syncAgentsProject(cwd, invalid, dryRun, force, jsonOutput, start)
 			if agentErr != nil && err == nil {
 				err = agentErr
 			}
-			stats.FailedTargets = mergeFailedTargets(stats.FailedTargets, agentFailed)
+			stats.FailedTargets = mergeFailedTargets(stats.FailedTargets, agentStats.failed)
+			agentRows = agentStats.rows
 		}
 		logSyncOp(config.ProjectConfigPath(cwd), stats, start, err)
 
@@ -298,10 +345,12 @@ func cmdSync(args []string) error {
 					if err == nil {
 						err = extrasErr
 					}
-					return syncOutputJSON(results, dryRun, start, projIgnoreStats, err, projCtxCost, mcpResult, hooksResult, linkWarnings, extrasEntries)
+					err = syncPluginsStep(err)
+					return syncOutputJSON(results, dryRun, start, projIgnoreStats, err, projCtxCost, mcpResult, hooksResult, pluginsResult, linkWarnings, agentRows, extrasEntries)
 				}
 			}
-			return syncOutputJSON(results, dryRun, start, projIgnoreStats, err, projCtxCost, mcpResult, hooksResult, linkWarnings)
+			err = syncPluginsStep(err)
+			return syncOutputJSON(results, dryRun, start, projIgnoreStats, err, projCtxCost, mcpResult, hooksResult, pluginsResult, linkWarnings, agentRows)
 		}
 		err = finishNative(err)
 		if hasAll {
@@ -313,7 +362,7 @@ func cmdSync(args []string) error {
 				}
 			}
 		}
-		return err
+		return syncPluginsStep(err)
 	}
 
 	cfg, err := config.Load()
@@ -359,6 +408,10 @@ func cmdSync(args []string) error {
 			DryRun:        dryRun,
 			Force:         force,
 		}, start, agentErr)
+		syncGitExclude(cfg, dryRun, jsonOutput)
+		if jsonOutput {
+			return writeAgentsJSON(agentStats.rows, invalid, start, agentErr)
+		}
 		return agentErr
 	}
 
@@ -441,7 +494,7 @@ func cmdSync(args []string) error {
 		printIgnoredSkills(ignoreStats)
 
 		// One-liner path-overlap hint — points users at `doctor` for details.
-		printSyncOverlapHint(cfg.Targets, cfg.Projects, false, jsonOutput, cfg.Mode, discoveredSkills)
+		printSyncOverlapHint(cfg.Targets, cfg.Projects, "", jsonOutput, cfg.Mode, discoveredSkills)
 
 		// Opportunistic cleanup of expired trash items
 		if !dryRun {
@@ -469,6 +522,33 @@ func cmdSync(args []string) error {
 		}
 	}
 
+	// Each Agent's own skill listing limit: write the native key that a
+	// target's skills.listing_budget asks for, then compare with the value
+	// the Agent reads from now on, so a budget the sync could not write gives
+	// way to the setting's own value. A dry run compares with its plan.
+	listingResult, listingErr := syncListingSettings(cfg, invalid, dryRun)
+	var listingWarnings []listing.Warning
+	if analyzeErr == nil && (jsonOutput || !quiet) {
+		// The whole configuration, as syncListingSettings reads it, so an
+		// account target skipped for invalid settings still moves the plain
+		// target's setting to the default directory.
+		if dryRun {
+			listingWarnings = checkListing(analyzeEntries, cfg.Targets, false, listingResult)
+		} else {
+			listingWarnings = checkSyncedListing(analyzeEntries, cfg.Targets)
+		}
+	}
+	if !jsonOutput {
+		if !quiet {
+			printListingWarning(listingWarnings)
+		}
+		printListingResult(listingResult, dryRun)
+	}
+	if listingErr != nil && syncErr == nil {
+		// A native key that could not be written fails the run, as an MCP or hooks write does.
+		syncErr = fmt.Errorf("skill listing limit: %w", listingErr)
+	}
+
 	logStats := syncLogStats{
 		Targets:       len(cfg.Targets),
 		FailedTargets: failedSkillTargets(results),
@@ -477,8 +557,10 @@ func cmdSync(args []string) error {
 	}
 
 	// Agents are included in --all in both human-readable and JSON output.
+	var agentRows []syncJSONTargetDetail
 	if kind == kindAll || hasAll {
 		agentStats, agentErr := syncAgentsGlobal(syncCfg, dryRun, force, jsonOutput, start)
+		agentRows = agentStats.rows
 		if agentErr != nil && syncErr == nil {
 			syncErr = agentErr
 		}
@@ -492,17 +574,22 @@ func cmdSync(args []string) error {
 		if analyzeErr == nil && len(analyzeEntries) > 0 {
 			ctxCost = buildContextCostJSON(analyzeEntries, cfg.ContextBudget)
 		}
-		if hasAll && len(cfg.Extras) > 0 {
+		ctxCost = withListing(ctxCost, listingWarnings, listingResult, listingErr)
+		if extras := cfg.EffectiveExtras(); hasAll && len(extras) > 0 {
 			agentPaths := collectAgentTargetPathsGlobal(cfg)
-			extrasEntries, extrasErr := runExtrasSyncEntries(cfg.Extras, func(extra config.ExtraConfig) string {
+			extrasEntries, extrasErr := runExtrasSyncEntries(extras, func(extra config.ExtraConfig) string {
 				return config.ResolveExtrasSourceDir(extra, cfg.EffectiveExtrasSource(), cfg.EffectiveSkillsSource())
 			}, dryRun, force, "", agentPaths)
 			if syncErr == nil {
 				syncErr = extrasErr
 			}
-			return syncOutputJSON(results, dryRun, start, ignoreStats, syncErr, ctxCost, mcpResult, hooksResult, linkWarnings, extrasEntries)
+			linkWarnings = append(linkWarnings, gitExcludeWarnings(cfg, nil, dryRun)...)
+			syncErr = syncPluginsStep(syncErr)
+			return syncOutputJSON(results, dryRun, start, ignoreStats, syncErr, ctxCost, mcpResult, hooksResult, pluginsResult, linkWarnings, agentRows, extrasEntries)
 		}
-		return syncOutputJSON(results, dryRun, start, ignoreStats, syncErr, ctxCost, mcpResult, hooksResult, linkWarnings)
+		linkWarnings = append(linkWarnings, gitExcludeWarnings(cfg, nil, dryRun)...)
+		syncErr = syncPluginsStep(syncErr)
+		return syncOutputJSON(results, dryRun, start, ignoreStats, syncErr, ctxCost, mcpResult, hooksResult, pluginsResult, linkWarnings, agentRows)
 	}
 
 	var extrasErr error
@@ -512,11 +599,14 @@ func cmdSync(args []string) error {
 		}
 	}
 
+	syncGitExclude(cfg, dryRun, false)
+
 	// An extras failure fails the run but, as in JSON mode, does not hold back MCP or hooks.
-	if err := finishNative(syncErr); err != nil {
-		return err
+	err = finishNative(syncErr)
+	if err == nil {
+		err = extrasErr
 	}
-	return extrasErr
+	return syncPluginsStep(err)
 }
 
 func parseSyncFlags(args []string) (dryRun, force, jsonOutput, quiet bool) {
@@ -666,7 +756,7 @@ func ignoredSkillGroups(names []string) string {
 
 // syncOutputJSON converts sync results to JSON and writes to stdout.
 // extras is optional and included when --all is used.
-func syncOutputJSON(results []syncTargetResult, dryRun bool, start time.Time, iStats *skillignore.IgnoreStats, syncErr error, ctxCost *contextCostJSON, mcpResult *mcp.Result, hooksResult *hooks.Result, warnings []string, extras ...[]syncExtrasJSONEntry) error {
+func syncOutputJSON(results []syncTargetResult, dryRun bool, start time.Time, iStats *skillignore.IgnoreStats, syncErr error, ctxCost *contextCostJSON, mcpResult *mcp.Result, hooksResult *hooks.Result, pluginsResult *syncPluginsJSON, warnings []string, agents []syncJSONTargetDetail, extras ...[]syncExtrasJSONEntry) error {
 	var totals syncModeStats
 	var details []syncJSONTargetDetail
 	for _, r := range results {
@@ -684,6 +774,7 @@ func syncOutputJSON(results []syncTargetResult, dryRun bool, start time.Time, iS
 			Error:   r.errMsg,
 
 			SkillsOff: r.skillsOff,
+			Warnings:  r.warnings,
 		})
 	}
 	output := syncJSONOutput{
@@ -709,6 +800,8 @@ func syncOutputJSON(results []syncTargetResult, dryRun bool, start time.Time, iS
 	output.ContextCost = ctxCost
 	output.MCP = mcpResult
 	output.Hooks = hooksResult
+	output.Plugins = pluginsResult
+	output.Agents = agents
 	return writeJSONResult(&output, syncErr)
 }
 
@@ -870,6 +963,7 @@ func printSyncHelp() {
 	printHelp("skillshare sync [agents|extras|mcp|hooks|plugins] [options]", "Sync skills from source to all configured targets.",
 		helpGroup{title: "Options", rows: []helpRow{
 			{"--all", "Sync skills, agents, extras, MCP and hooks"},
+			{"--plugins", "With --all, also sync plugins (runs each Agent's native installer)"},
 			{"-n, --dry-run", "Preview changes without applying"},
 			{"-f, --force", "Force sync (overwrite local changes)"},
 			{"--json", "Output results as JSON"},
@@ -888,14 +982,18 @@ func printSyncHelp() {
 			helpRow{"skillshare sync", "Sync skills to all targets"},
 			helpRow{"skillshare sync --dry-run", "Preview sync changes"},
 			helpRow{"skillshare sync --all", "Sync skills, agents, extras, MCP and hooks"},
+			helpRow{"skillshare sync --all --plugins", "Also sync plugins, after everything else"},
 			helpRow{"skillshare sync -p", "Sync project-level skills"},
 			helpRow{"skillshare sync agents", "Sync agents only"},
 			helpRow{"skillshare sync plugins", "Apply selected plugin installations/removals"},
 			helpRow{"skillshare sync plugins --dry-run --json", "Preview plugin changes"},
 		),
 		helpNotes("Notes",
-			"Plugins are not included in --all. Plugin sync uses its own options;",
-			"--force and --quiet do not apply. Enable/disable saves selection only;",
+			"Plugins are not included in --all unless you add --plugins: plugin sync runs each",
+			"Agent's native installer (network, source snapshots, slower, more ways to fail),",
+			"while the other kinds only write files. With --all --plugins it runs last, as",
+			"sync plugins does, and skips an Agent whose CLI is not installed here.",
+			"--force and --quiet do not apply to the plugin step. Enable/disable saves selection only;",
 			"run sync plugins to install selected targets or uninstall deselected targets.",
 		),
 	)

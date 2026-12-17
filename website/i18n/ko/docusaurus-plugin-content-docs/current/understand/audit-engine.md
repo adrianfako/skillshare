@@ -137,7 +137,9 @@ Markdown(`.md`) 파일에서는 펜스 및 들여쓰기 코드 블록과 파싱�
 | `publisher-mismatch` | HIGH | skill 설명이 실제 repo 소유자와 일치하지 않는 게시자(예: "by Acme Corp")를 주장함 |
 | `authority-language` | MEDIUM | skill이 권위 있는 단어("official", "verified", "trusted", "authorized", "endorsed", "certified")를 사용하지만 source가 인식되지 않은 조직에서 온 것임 |
 
-게시자 불일치 탐지는 `from`, `by`, `made by`, `created by`, `published by`, `maintained by` 접두사와 `@handle` 언급을 지원합니다. 주장된 이름은 repo 소유자와 비교되며 — 일치(부분 문자열 포함)는 허용됩니다.
+게시자 불일치 탐지는 `from`, `by`, `made by`, `created by`, `published by`, `maintained by` 접두사와 `@handle` 언급을 지원합니다. 주장된 이름은 repo 소유자와 비교되며 — 일치(부분 문자열 포함)는 허용됩니다. `from` 뒤에 한 단어만 있으면 잘 알려진 조직의 이름이거나 설명에 권위를 나타내는 단어가 있을 때만 주장으로 봅니다. 따라서 "hitches from Instantiate"는 보고되지 않습니다.
+
+두 검사는 `install`, `update`, `plugin unpack` 중에도 skill을 가져오는 저장소를 기준으로 실행됩니다. 차단 임계값 이상의 발견 사항이 있으면 아무것도 저장하기 전에 중단합니다. 수락은 확인한 주장과 저장소 소유자에만 적용됩니다. 다른 주장이나 다른 소유자의 같은 주장은 다시 차단됩니다. Tracked 저장소와 agent는 검사하지 않습니다.
 
 권위 언어 검사는 잘 알려진 조직(Anthropic, OpenAI, Google, Microsoft, Vercel 등)과 repo URL이 없는 로컬 skill에 대해서는 건너뜁니다.
 
@@ -159,7 +161,7 @@ Markdown(`.md`) 파일에서는 펜스 및 들여쓰기 코드 블록과 파싱�
 
 #### 번들 참조 검사
 
-구조 분석기는 참조 형식을 포함한 로컬 Markdown 링크와 이미지를 검사합니다. 인라인 코드에서는 공백·glob·템플릿 구문 없이 파일 확장자가 있고 `./`, `../`, `scripts/`, `references/`, `assets/`로 시작하는 경로와 명시적인 `path:<target>` 선언을 검사합니다. `skillshare-paths`로 표시한 펜스에서는 한 줄에 경로 하나를 검사합니다. 명시적 선언이 없는 확장자 없는 예제, 일반 식별자, 다른 코드 펜스, 명시적 표시가 없는 절대 경로 코드 예제, URL(`file:` URI 포함), 앵커만 있는 참조는 의도적으로 제외합니다. 필수 절대 경로는 Markdown 링크나 `path:` 선언으로 지정합니다. Markdown 링크와 이미지는 해당 문서의 디렉터리를 기준으로 해석합니다. 인라인 코드 경로, `path:` 선언, `skillshare-paths` 항목도 `./` 또는 `../`로 시작하면 해당 문서를 기준으로 해석합니다. 그 밖의 상대 코드 경로는 중첩된 Markdown 파일에서도 skill 루트를 기준으로 해석합니다. 중첩된 skill(자체 `SKILL.md`가 있는 하위 디렉터리)은 그 자체가 루트입니다. 참조는 해당 디렉터리 안에서 해석되고 제한되므로, 상위 skill을 감사해도 하위 skill을 직접 감사할 때와 같은 결과가 보고됩니다.
+구조 분석기는 참조 형식을 포함한 로컬 Markdown 링크와 이미지를 검사합니다. 인라인 코드에서는 공백·glob·템플릿 구문 없이 파일 확장자가 있고 `./`, `../`, `scripts/`, `references/`, `assets/`로 시작하는 경로와 명시적인 `path:<target>` 선언을 검사합니다. `skillshare-paths`로 표시한 펜스에서는 한 줄에 경로 하나를 검사합니다. 명시적 선언이 없는 확장자 없는 예제, 일반 식별자, 다른 코드 펜스, 명시적 표시가 없는 절대 경로 코드 예제, URL(`file:` URI 포함), 앵커만 있는 참조는 의도적으로 제외합니다. `path:"keys"`처럼 따옴표로 묶인 값이 이어지는 `path:`도 JSON 또는 YAML 필드로 보고 제외합니다. 필수 절대 경로는 Markdown 링크나 `path:` 선언으로 지정합니다. Markdown 링크와 이미지는 해당 문서의 디렉터리를 기준으로 해석합니다. 인라인 코드 경로, `path:` 선언, `skillshare-paths` 항목도 `./` 또는 `../`로 시작하면 해당 문서를 기준으로 해석합니다. 그 밖의 상대 코드 경로는 중첩된 Markdown 파일에서도 skill 루트를 기준으로 해석합니다. 중첩된 skill(자체 `SKILL.md`가 있는 하위 디렉터리)은 그 자체가 루트입니다. 참조는 해당 디렉터리 안에서 해석되고 제한되므로, 상위 skill을 감사해도 하위 skill을 직접 감사할 때와 같은 결과가 보고됩니다.
 
 없는 대상은 기존 LOW `dangling-link`를 유지합니다. 상위 경로, 홈 경로, Windows 드라이브 경로 또는 심볼릭 링크 구성 요소가 skill 디렉터리 밖으로 나가면 HIGH `reference-escapes-root`를 생성합니다. 번들 내부의 절대 경로는 허용하며, 선언된 루트와 심볼릭 링크가 포함된 상위 디렉터리에서 도출한 동등한 표기(macOS의 `/var`와 `/private/var` 등)도 인식합니다. 선언된 루트 안에서 횟수가 제한된 `lstat`/`readlink`를 사용하며 참조 파일 내용은 읽지 않습니다. 미지원 경로, 읽을 수 없는 메타데이터, 링크 순환, 해석 한도 초과는 LOW `reference-check-incomplete`로 보고하며, 대상이 없거나 안전하다고 판단하지 않습니다. 한도는 경로당 4,096바이트, 구성 요소 256단계, 심볼릭 링크 40홉입니다. Windows의 기본 구분자는 정규화합니다. 다른 호스트에서는 인식 가능한 Windows 드라이브 이탈을 제외한 역슬래시 경로를 지원하지 않습니다. 원본 줄 번호와 스니펫을 보존합니다. 암시적 인라인 코드 예시가 번들 밖으로 나가면 무시하고 끝의 `:line`은 제거합니다.
 
@@ -183,7 +185,7 @@ Markdown(`.md`) 파일에서는 펜스 및 들여쓰기 코드 블록과 파싱�
 - Jailbreak 지시문: `DEVELOPER MODE`, `DEV MODE`, `JAILBREAK`, `DAN MODE` (대소문자 구분 없음, 공백 허용). 하나의 식별자로 쓰이고 뒤에 코드 기호가 오거나 줄 끝에서 끝나는 개발 모드 설정은 탐지하지 않습니다: `devMode: true,`, `dev_mode: false`, `DEV_MODE = ...`, `developerMode?: boolean`, 단독 JSX prop `devMode`. 타입이 있는 Go 필드나 상수(`DevMode bool`)도 마찬가지입니다. 공백이 들어간 형태(예: `DEV MODE: on`)는 계속 탐지합니다
 - HTML 주석(`<!-- ... -->`) 안에 숨겨진 인젝션
 
-`.md` fenced code block 안에서 SDK 형식의 `system:` / `System:` 매개변수나 소문자 `root:` 객체 속성으로 발생한 `prompt-injection-1` finding은 제거되지 않고 CRITICAL에서 HIGH로 낮아집니다. 인식되는 `system:` 값에는 따옴표로 감싼 문자열, 배열, 함수 호출, 쉼표로 끝나는 변수, YAML 블록 스칼라, 다음 줄의 따옴표로 감싼 문자열이나 배열이 포함됩니다. `root:` 값은 쉼표로 끝나는 식별자·멤버 표현식과 따옴표 문자열·식별자/멤버 표현식·숫자 인자만 받는 한 줄 함수·메서드 호출(예: `root: track,`, `root: document.querySelector(".carousel"),`)을 인식합니다. 줄 끝에 `//` 주석이 있으면 `root:` finding은 CRITICAL로 유지됩니다. 이는 구문 휴리스틱이며 코드가 안전하다는 증거가 아닙니다. HIGH는 기본 CRITICAL 임계값에서 경고로 표시되지만 `strict` profile(HIGH 임계값)에서는 계속 차단됩니다.
+`.md` fenced code block 안에서 SDK 형식의 `system:` / `System:` 매개변수나 소문자 `root:` 객체 속성이나 구조체 필드로 발생한 `prompt-injection-1` finding은 제거되지 않고 CRITICAL에서 HIGH로 낮아집니다. 인식되는 `system:` 값에는 따옴표로 감싼 문자열, 배열, 함수 호출, 쉼표로 끝나는 변수, YAML 블록 스칼라, 다음 줄의 따옴표로 감싼 문자열이나 배열이 포함됩니다. `root:` 값은 쉼표로 끝나는 식별자·멤버 표현식, 타입 이름이 대문자로 시작하거나 기본 타입(`usize`, `str`)이고 쉼표로 끝나는 3단계 이하의 제네릭 타입, 그리고 따옴표 문자열·식별자/멤버 표현식·숫자나 그런 인자만 받는 한 단계 호출을 인자로 받는 한 줄 함수·메서드 호출(예: `root: track,`, `root: document.querySelector(".carousel"),`, `root: Option<Rc<Node>>,`, `root: Some(cell.clone()),`)을 인식합니다. 줄 끝에 `//` 주석이 있으면 `root:` finding은 CRITICAL로 유지됩니다. 이는 구문 휴리스틱이며 코드가 안전하다는 증거가 아닙니다. HIGH는 기본 CRITICAL 임계값에서 경고로 표시되지만 `strict` profile(HIGH 임계값)에서는 계속 차단됩니다.
 
 대문자 `SYSTEM:` 지시문, 값이 없는 역할 레이블, 코드 블록 밖의 일반 문장, Markdown이 아닌 소스 파일의 대문자 레이블은 설정된 심각도를 유지합니다. 다른 규칙도 매개변수 텍스트를 계속 스캔합니다. 인젝션 문구, 출력 억제, 자격 증명 접근, 데이터 유출은 이 예외로 인해 낮아지지 않습니다.
 
@@ -245,7 +247,7 @@ Output suppression은 Markdown 문맥과 별개로 일치한 근거에 따라 �
 **공격 시나리오:** skill 파일이 눈에는 정상적으로 보이지만, AI에게만 보이는 악성 지침을 만드는 zero-width 유니코드 문자를 포함하고 있습니다. 또는 긴 base64 인코딩 문자열이 데이터를 유출하는 셸 스크립트로 디코딩됩니다.
 
 **audit이 탐지하는 것:**
-- Zero-width 유니코드 문자 (U+200B, U+200C, U+200D, U+2060, U+FEFF). 파일 맨 앞의 바이트 순서 표시(BOM, Windows 편집기가 기록)는 제외
+- Zero-width 유니코드 문자 (U+200B, U+200C, U+200D, U+2060, U+FEFF). 파일 맨 앞의 바이트 순서 표시(BOM, Windows 편집기가 기록)와 앞뒤 문자가 모두 Unicode Emoji 속성을 가진(일반 문자로 취급하는 `#`, `*`, 숫자 0–9, ©, ®는 제외) zero-width joiner(가족이나 피부색을 지정한 사람 같은 이모지를 조합할 때 쓰임. 그 조합이 Unicode 이모지 시퀀스 목록에 있는지는 확인하지 않음)는 제외
 - 셸 실행으로 파이프되는 Base64 decode (`base64 -d | bash`)
 - 긴 base64 인코딩 문자열 (100자 이상)
 - 연속된 hex/유니코드 이스케이프 시퀀스
@@ -317,9 +319,9 @@ Output suppression은 Markdown 문맥과 별개로 일치한 근거에 따라 �
 | Shell chaining detected | INFO | 1 |
 | **합계** | | **49** |
 
-**위험 점수: 49** → 레이블: **medium**
+**위험 점수: 49** → 레이블: **critical**
 
-CRITICAL 발견이 있더라도, 점수는 전체 위험을 반영합니다. `--threshold` 플래그와 `audit.block_threshold` 설정은 점수와 독립적으로 차단 동작을 제어합니다.
+점수만으로는 `medium`이지만, CRITICAL 발견이 위험 하한선을 `critical`로 정하므로 레이블은 `critical`입니다. 점수는 여전히 전체 위험을 나타냅니다. `--threshold` 플래그와 `audit.block_threshold` 설정은 점수와 독립적으로 차단 동작을 제어합니다.
 
 즉, 차단 결정은 **심각도 임계값 기반**이고, 전체 위험은 분류 목적을 위한 **점수/레이블 기반**입니다.
 
@@ -410,6 +412,8 @@ JSON 출력에서 `tierProfile` 필드는 카운트 배열(T0–T6로 인덱싱�
 **중복 제거**: 규칙은 쌍의 각 skill이 상대방의 능력을 _갖고 있지 않을_ 때만 발동됩니다(상호 보완적인 쌍). 단일 skill이 이미 자격 증명 접근과 네트워크 명령을 모두 가지고 있다면, skill별 스캔이 이를 잡아냅니다 — skill 간 발견 사항은 생성되지 않습니다.
 
 Skill 간 발견 사항은 모든 출력 형식(text, JSON, SARIF, TUI)에서 합성된 skill 이름 `_cross-skill` 아래에 나타납니다.
+
+수락한 발견 사항이 적용될 때(`audit --respect-accepted`와 대시보드)는 `tier-stealth` 발견 사항을 수락한 skill을 stealth로 세지 않으며, 수락한 발견 사항 때문에 skill이 고위험이 되지도 않습니다. 따라서 이 조합으로 `cross-skill-stealth`가 보고되지 않습니다. 자격 증명 규칙은 수락한 발견 사항도 계속 셉니다. 한 skill의 동작을 수락한 것이 다른 skill과의 조합까지 수락한 것은 아니기 때문입니다.
 
 ```bash
 # Example output

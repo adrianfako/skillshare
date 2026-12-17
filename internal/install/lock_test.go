@@ -21,19 +21,54 @@ func TestLockCommitFor(t *testing.T) {
 	}
 }
 
-func TestLockMovePin(t *testing.T) {
-	lock := &Lock{Skills: map[string]LockEntry{"demo": {Source: "src", Commit: "abc"}}}
+func TestMoveLockPins_SwapAndChain(t *testing.T) {
+	const shaA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const shaB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-	if !lock.MovePin("demo", "grp/demo") {
-		t.Fatal("MovePin reported no pin for a pinned skill")
-	}
-	if _, ok := lock.Skills["demo"]; ok {
-		t.Error("pin stayed at the old name")
-	}
-	if got := lock.Skills["grp/demo"]; got.Commit != "abc" || got.Source != "src" {
-		t.Errorf("pin at the new name = %+v, want it carried unchanged", got)
-	}
-	if lock.MovePin("absent", "grp/absent") {
-		t.Error("MovePin reported a pin for a skill that has none")
-	}
+	t.Run("swap", func(t *testing.T) {
+		dir := t.TempDir()
+		orig := &Lock{Skills: map[string]LockEntry{
+			"a": {Source: "src-a", Commit: shaA},
+			"b": {Source: "src-b", Commit: shaB},
+		}}
+		if err := orig.Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := MoveLockPins(dir, map[string]string{"a": "b", "b": "a"}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := LoadLock(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Skills["a"].Commit != shaB || got.Skills["b"].Commit != shaA {
+			t.Fatalf("after swap: a=%+v b=%+v, want a=%s b=%s", got.Skills["a"], got.Skills["b"], shaB, shaA)
+		}
+	})
+
+	t.Run("chain", func(t *testing.T) {
+		for range 50 {
+			dir := t.TempDir()
+			orig := &Lock{Skills: map[string]LockEntry{
+				"a": {Source: "src-a", Commit: shaA},
+				"b": {Source: "src-b", Commit: shaB},
+			}}
+			if err := orig.Save(dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := MoveLockPins(dir, map[string]string{"a": "b", "b": "c"}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := LoadLock(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := got.Skills["a"]; ok {
+				t.Fatal("stale pin remained at a")
+			}
+			if got.Skills["b"].Commit != shaA || got.Skills["c"].Commit != shaB {
+				t.Fatalf("after chain: b=%+v c=%+v, want b=%s c=%s", got.Skills["b"], got.Skills["c"], shaA, shaB)
+			}
+		}
+	})
 }

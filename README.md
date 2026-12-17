@@ -48,7 +48,7 @@
 </p>
 
 > [!NOTE]
-> **Latest**: v0.37.1 — `skillshare plugin prune --target omp` removes the Oh My Pi marketplaces and cache that earlier updates left behind and nothing uses, and an OMP update now downloads the new version before removing the old one, so a failed download keeps the plugin installed. `update` skips a tracked repo checked out on a branch other than the one it records instead of merging into it, `plugin enable` and `disable` fail for a target the plugin has no binding for, and Python `__pycache__` folders that a plugin's scripts leave behind no longer block sync. [Plugin reference →](https://skillshare.runkids.cc/docs/reference/commands/plugin) · [All releases →](https://github.com/runkids/skillshare/releases)
+> **Latest**: v0.38.7 — The security audit now checks what a skill claims about its publisher before `install` and `update` keep it, and reads links nested inside other links or brackets. `update` accepts a tracked repo whose files already match upstream, such as one a file sync copied over, and `update --json` names every skill the audit blocked. `sync` compares skill listings with the context window current models have (1M for Claude Code), and the Homebrew formula installs shell completions. [Update reference →](https://skillshare.runkids.cc/docs/reference/commands/update) · [All releases →](https://github.com/runkids/skillshare/releases)
 
 ## Why skillshare
 
@@ -263,7 +263,7 @@ skillshare hooks sync
 ```bash
 skillshare plugin add                 # guided: source, plugin, targets, review
 skillshare plugin add owner/repo --target claude --target codex --no-tui
-skillshare sync plugins --dry-run     # plugins sync separately from sync --all
+skillshare sync plugins --dry-run     # sync --all includes plugins only with --plugins
 ```
 
 Existing native installations can be adopted with `plugin import`.
@@ -440,6 +440,20 @@ Thank you to everyone who has reported a bug, suggested an improvement, or helpe
 <a href="https://github.com/evgeniyprosvirynGit"><img src="https://github.com/evgeniyprosvirynGit.png" width="50" style="border-radius:50%" alt="evgeniyprosvirynGit"></a>
 <a href="https://github.com/php-prosvirin-dev"><img src="https://github.com/php-prosvirin-dev.png" width="50" style="border-radius:50%" alt="php-prosvirin-dev"></a>
 <a href="https://github.com/lscborges1"><img src="https://github.com/lscborges1.png" width="50" style="border-radius:50%" alt="lscborges1"></a>
+<a href="https://github.com/Lilykos"><img src="https://github.com/Lilykos.png" width="50" style="border-radius:50%" alt="Lilykos"></a>
+<a href="https://github.com/rafi"><img src="https://github.com/rafi.png" width="50" style="border-radius:50%" alt="rafi"></a>
+<a href="https://github.com/HopefulDavid"><img src="https://github.com/HopefulDavid.png" width="50" style="border-radius:50%" alt="HopefulDavid"></a>
+<a href="https://github.com/flight505"><img src="https://github.com/flight505.png" width="50" style="border-radius:50%" alt="flight505"></a>
+<a href="https://github.com/garysassano"><img src="https://github.com/garysassano.png" width="50" style="border-radius:50%" alt="garysassano"></a>
+<a href="https://github.com/ajanderson1"><img src="https://github.com/ajanderson1.png" width="50" style="border-radius:50%" alt="ajanderson1"></a>
+<a href="https://github.com/horobryh22"><img src="https://github.com/horobryh22.png" width="50" style="border-radius:50%" alt="horobryh22"></a>
+<a href="https://github.com/sebb3"><img src="https://github.com/sebb3.png" width="50" style="border-radius:50%" alt="sebb3"></a>
+<a href="https://github.com/gaodes"><img src="https://github.com/gaodes.png" width="50" style="border-radius:50%" alt="gaodes"></a>
+<a href="https://github.com/franzarmas"><img src="https://github.com/franzarmas.png" width="50" style="border-radius:50%" alt="franzarmas"></a>
+<a href="https://github.com/flowersauce"><img src="https://github.com/flowersauce.png" width="50" style="border-radius:50%" alt="flowersauce"></a>
+<a href="https://github.com/arbourd"><img src="https://github.com/arbourd.png" width="50" style="border-radius:50%" alt="arbourd"></a>
+<a href="https://github.com/751836594"><img src="https://github.com/751836594.png" width="50" style="border-radius:50%" alt="751836594"></a>
+<a href="https://github.com/webdevsamran"><img src="https://github.com/webdevsamran.png" width="50" style="border-radius:50%" alt="webdevsamran"></a>
 
 ---
 

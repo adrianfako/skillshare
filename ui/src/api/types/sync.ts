@@ -78,9 +78,28 @@ export interface SyncResponse extends IgnoreSources {
   shared_names?: SharedName[] | null;
   failed?: SyncTargetFailure[];
   folder_conflicts?: FolderConflict[];
-  /** Targets whose skills path overlaps another's in a way folder_conflicts doesn't explain. */
-  path_overlap?: number;
+  /** How targets' skills folders overlap: who reads whose folder, or who shares one. */
+  path_overlaps?: PathOverlap[] | null;
   context_cost?: ContextCost;
+  /** Agent settings that hold skill listing limits, when the sync planned or made changes to them. */
+  listing_settings?: ListingSettings;
+}
+
+/** The native keys a sync writes skill listing limits to. */
+export interface ListingSettings {
+  changes: ListingChange[];
+  /** False for a dry run, and for a run that failed before writing. */
+  applied: boolean;
+}
+
+export interface ListingChange {
+  targets: string[];
+  file: string;
+  key: string;
+  /** conflict is also reported in `warnings`. */
+  action: 'add' | 'update' | 'remove' | 'unchanged' | 'conflict';
+  value?: string;
+  current?: string;
 }
 
 /** A target whose include filter selects no skill. */
@@ -104,6 +123,23 @@ export interface SharedName {
   same_name: boolean;
 }
 
+/** A target that also reads a folder other targets sync to, or (no scanner) targets syncing to one folder. */
+export interface PathOverlap {
+  scanner?: string;
+  targets: string[];
+  path: string;
+  /** What scanner loads from path that is not synced to it */
+  skills?: string[];
+  /** The skills it loads from there cannot be told */
+  unknown?: boolean;
+  /** Targets sharing path: one that syncs every skill the others do there */
+  keep?: string;
+  /** scanner loses no skill with its skill sync off */
+  turn_off_skills?: boolean;
+  /** Doctor only: an environment variable that makes scanner's tool skip path */
+  skip_var?: string;
+}
+
 /** A skills folder two or more targets sync into with different settings, so each sync undoes the other. */
 export interface FolderConflict {
   path: string;
@@ -112,6 +148,8 @@ export interface FolderConflict {
   keep: string;
   /** The targets to stop syncing skills for */
   stop: string[];
+  /** keep is a target of a project that declares no skills: it only prunes the folder */
+  keep_writes_no_skills?: boolean;
 }
 
 export interface DiffTarget {

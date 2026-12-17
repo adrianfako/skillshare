@@ -86,10 +86,22 @@ func (s *Service) validate(r Request) error {
 	if r.Plugin != "" && r.Action != "add" && r.Action != "import" {
 		return fmt.Errorf("plugin selector is only valid for add or import")
 	}
+	if r.Share && r.Action != "import" {
+		return fmt.Errorf("share is only valid for import")
+	}
+	if r.MachineLocal && r.Action != "enable" && r.Action != "disable" {
+		return fmt.Errorf("machine-local is only valid for enable or disable")
+	}
+	if r.AcceptNative && r.Action != "sync" && r.Action != "update" {
+		return fmt.Errorf("accept-native is only valid for sync or update")
+	}
 	seen := map[string]bool{}
 	targets := s.targets()
 	for _, t := range r.Targets {
 		if !slices.Contains(targets, t) {
+			if a := s.Accounts[t]; a.Agent == "muse" && !a.plugins() && s.ProjectRoot == "" {
+				return fmt.Errorf("the Muse account %q has no data_dir, so it gets no plugins; set data_dir to the folder its Muse reads as $XDG_DATA_HOME/muse", t)
+			}
 			return fmt.Errorf("unsupported plugin target %q", t)
 		}
 		if seen[t] {
@@ -232,6 +244,9 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 	appendPrepared := func(c Change) {
 		if c.Action == "blocked" {
 			p.Blocked = true
+		}
+		if c.MessageKey == SkipCLIMissingKey && !slices.Contains(p.SkippedTargets, c.Target) {
+			p.SkippedTargets = append(p.SkippedTargets, c.Target)
 		}
 		p.Changes = append(p.Changes, c)
 	}
@@ -381,7 +396,7 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				market := "skillshare-" + marketUnsafe.ReplaceAllString(c.Name, "-") + "-" + digest
 				b := Binding{ID: c.Name + "@" + market, Source: discovered.Source, SourceRef: discovered.SourceRef, Commit: discovered.Commit, Plugin: c.Name, Digest: discovered.Digest, Version: c.TargetInfo[agent].Version, Components: c.TargetInfo[agent].Components}
 				switch agent {
-				case "cursor", "antigravity", "antigravity-cli", "copilot", "grok", "kimi", "hermes", "devin":
+				case "cursor", "antigravity", "antigravity-cli", "copilot", "grok", "muse", "kimi", "hermes", "devin":
 					b.ID = c.Name
 				case "herdr-app":
 					b.ID, b.Entry = c.Name, c.TargetInfo[agent].Entry
@@ -504,6 +519,18 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 			return nil, fmt.Errorf("this native entry has resource filters or options; manage it in the native client to preserve those settings")
 		}
 		b := Binding{ID: installed.ID, Version: installed.Version, Imported: true}
+		share := ""
+		if r.Share {
+			if !nativeShareAgent(s.agentOf(r.From)) {
+				return nil, fmt.Errorf("--share is only supported for Claude and Codex plugins")
+			}
+			_, market, _ := strings.Cut(installed.ID, "@")
+			var err error
+			if share, err = s.sharedMarketplace(ctx, r.From, market); err != nil {
+				return nil, err
+			}
+			b.Native = installed.ID
+		}
 		if old, ok := d.packages[name].Bindings[r.From]; ok {
 			if old.ID != "" && old.ID != b.ID {
 				return nil, fmt.Errorf("package already manages a different plugin")
@@ -513,7 +540,8 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				old.Version = installed.Version
 			}
 			decl, declared := d.intent[name].Bindings[r.From]
-			if declared && !decl.Imported && old.ID == "" {
+			// Sharing replaces the declared recipe, so the install need not match it.
+			if declared && !decl.Imported && old.ID == "" && !r.Share {
 				matches, err := s.importMatchesRecipe(ctx, r.From, installed, decl)
 				if err != nil {
 					return nil, err
@@ -523,11 +551,15 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				}
 			}
 
-			if old.ID != "" && declared && !decl.Imported {
+			if old.ID != "" && declared && !decl.Imported && !r.Share {
 				b = old
 			}
 		}
 		change := Change{Name: name, Target: r.From, ID: b.ID, Binding: b, Action: "import", Message: "Record the existing native installation locally; shared recipes, content and enabled state stay unchanged.", MessageKey: "plugins.note.localImportRecorded"}
+		if r.Share {
+			change.nativeShare, change.nativeMarket = installed.ID, share
+			change.Message, change.MessageKey = "Record the existing native installation, and share its ID so other machines install it from the same marketplace.", "plugins.note.nativeShared"
+		}
 		if installed.Filtered && !d.packages[name].Bindings[r.From].ContextChanged {
 			if err := s.preparePiRegistration(ctx, &change); err != nil {
 				return nil, err
@@ -596,6 +628,8 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 					continue
 				}
 				decl, declared := d.intent[name].Bindings[target]
+				// Plan with this machine's selection; only intent writes keep the shared one.
+				decl.Sync = b.Sync
 
 				if r.Action == "update" && r.SourceRef != "" {
 					if decl.Source == "" || decl.Imported || isNpmSource(decl.Source) {
@@ -617,7 +651,20 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 					}
 					selected := r.Action == "enable"
 					b.Sync = &selected
-					p.Changes = append(p.Changes, Change{Name: name, Target: target, ID: b.ID, Binding: b, Action: "selection", Message: "Save sync selection only. Run sync to install or remove this managed target.", MessageKey: "plugins.note.selection"})
+					c := Change{Name: name, Target: target, ID: b.ID, Binding: b, Action: "selection", Message: "Save sync selection only. Run sync to install or remove this managed target.", MessageKey: "plugins.note.selection"}
+					// What other machines get; choosing that here drops the override instead (#1169).
+					shared := Binding{Sync: d.intent[name].Bindings[target].Sync}.Selected()
+					c.Binding.MachineLocal, c.Binding.SharedSync = false, nil
+					switch {
+					case r.MachineLocal && selected == shared:
+						c.Message, c.MessageKey = "Follow shared config on this machine again; shared config is unchanged. Run sync to install or remove this target here.", "plugins.note.localSelectionCleared"
+					case r.MachineLocal:
+						c.Binding.MachineLocal, c.Binding.SharedSync = true, &shared
+						c.Message, c.MessageKey = "Save this machine's selection only; shared config is unchanged. Run sync to install or remove this target here.", "plugins.note.localSelection"
+					case b.MachineLocal:
+						c.Message, c.MessageKey = "Save sync selection and drop this machine's own selection. Run sync to install or remove this managed target.", "plugins.note.selectionClearsLocal"
+					}
+					p.Changes = append(p.Changes, c)
 					continue
 				}
 				if r.Action == "unimport" && !d.canUnimport(name, target) {
@@ -625,6 +672,13 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				}
 				if b.ContextChanged {
 					appendChange(Change{Name: name, Target: target, ID: b.ID, Binding: b, Action: "blocked", Message: "Native account or scope changed; restore the previous account settings to resolve its local receipt before rebinding.", MessageKey: "plugins.note.accountChanged"})
+					continue
+				}
+				// A native install that failed after its receipt was saved is planned again from
+				// the declaration, so it still needs approval and still adds the marketplace.
+				nativePending := b.Pending == "install" && b.ID == decl.Native
+				if (b.ID == "" || nativePending) && declared && decl.Native != "" && b.Selected() && (r.Action == "sync" || r.Action == "update" || r.Action == "check") {
+					appendChange(s.nativeChange(name, target, decl, b, host(target), r))
 					continue
 				}
 				if b.ID == "" && (decl.Imported || r.Action == "remove" || !b.Selected()) {
@@ -640,13 +694,17 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 				}
 				if b.Cleanup && (r.Action == "sync" || r.Action == "update" || r.Action == "remove") {
 					action := "remove"
-					if _, exists := find(target, b.ID); !exists && host(target).Error == "" && !mayOwnMarket(target, b) {
+					if item, exists := find(target, b.ID); (!exists || s.museForeign(target, b, item)) && host(target).Error == "" && !mayOwnMarket(target, b) {
 						action = "forget"
 					}
 					old := b
 					old.Cleanup = false
 					removal := s.prepareChange(ctx, r, d, host, Change{Name: name, Target: target, ID: old.ID, Binding: old, Action: action, Message: "Remove the previous local installation before reconciling current intent.", MessageKey: "plugins.note.replaceLocal"}, nil)
-					changes, err := s.sourceReplacementChanges(ctx, r, name, target, decl, declared, removal)
+					if removal.MessageKey == SkipCLIMissingKey {
+						appendPrepared(removal)
+						continue
+					}
+					changes, err := s.sourceReplacementChanges(ctx, r, name, target, decl, declared, removal, host(target))
 					if err != nil {
 						return nil, err
 					}
@@ -666,6 +724,10 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 						p.Changes = append(p.Changes, Change{Name: name, Target: target, Binding: b, Action: "native-check", Message: "Installation required on this machine; sync to review and install the source.", MessageKey: "plugins.note.installRequired"})
 						continue
 					}
+					if skipped, ok := skipsMissingCLI(r, host(target), Change{Name: name, Target: target, Binding: b}); ok {
+						appendPrepared(skipped)
+						continue
+					}
 					c, err := s.sourceChange(ctx, name, target, decl, r.isolatesTargets(), nil)
 					if err != nil {
 						return nil, err
@@ -682,7 +744,9 @@ func (s *Service) preview(ctx context.Context, r Request, cleanup *ompRemoval) (
 					continue
 				}
 				c := Change{Name: name, Target: target, ID: b.ID, Binding: b, Action: r.Action}
-				_, exists := find(target, b.ID)
+				item, exists := find(target, b.ID)
+				// A Muse plugin the user installed again from their own folder is not this binding's.
+				exists = exists && !s.museForeign(target, b, item)
 				action := r.Action
 				if r.Action == "sync" && b.Selected() && declared && sameDistribution(b, decl) && (b.SourceRef != decl.SourceRef || b.Pending == "update") {
 					action = "update"
@@ -907,6 +971,25 @@ func existingNativeSourceChange(c Change, installed []Installed, agent, market, 
 	return c
 }
 
+// SkipCLIMissingKey marks a sync change left for a machine that has the Agent's CLI.
+const SkipCLIMissingKey = "plugins.skip.cliMissing"
+
+// skipsMissingCLI returns the change sync leaves for a target whose CLI is not installed
+// here. A shared config names Agents this machine may not have (#1189): sync leaves such a
+// target, whatever else would block it, and applies the rest. Nothing runs for it, so its
+// receipts and pending removals wait for the CLI, and its source is not resolved: this
+// machine may not have it. A target named with --target still fails; a change that
+// touches no Agent keeps its own action.
+func skipsMissingCLI(r Request, h Host, c Change) (Change, bool) {
+	if r.Action != "sync" || h.Status != HostMissing || h.Error == "" || slices.Contains(r.Targets, c.Target) ||
+		c.Action == "skip" || c.Action == "forget" || c.Action == "selection" {
+		return c, false
+	}
+	c.Action, c.Failed, c.Message = "skip", false, c.Target+" CLI is not installed here; skipped."
+	c.MessageKey, c.MessageArgs = SkipCLIMissingKey, map[string]string{"target": c.Target}
+	return c, true
+}
+
 func (s *Service) prepareChange(ctx context.Context, r Request, d *document, host func(string) Host, c Change, cleanup *ompRemoval) Change {
 	if (r.Action == "add" || r.Action == "import") && d.packages[c.Name].Bindings[c.Target].ContextChanged {
 		c.Action, c.Message = "blocked", "Native account or scope changed; restore the previous account settings to resolve its local receipt before rebinding."
@@ -914,6 +997,9 @@ func (s *Service) prepareChange(ctx context.Context, r Request, d *document, hos
 		return c
 	}
 	h := host(c.Target)
+	if skipped, ok := skipsMissingCLI(r, h, c); ok {
+		return skipped
+	}
 	agent := s.agentOf(c.Target)
 	failChange := func(message, key string, args map[string]string) {
 		if r.isolatesTargets() {
@@ -964,7 +1050,12 @@ func (s *Service) prepareChange(ctx context.Context, r Request, d *document, hos
 	// marketplace before directing the user to repair it in the native client.
 	if c.Binding.Source == "" && marketplaceAgent(agent) && (c.Action == "install" || c.Action == "update") && h.Marketplaces != nil {
 		_, market, _ := strings.Cut(c.ID, "@")
-		if _, ok := h.Marketplaces[market]; !ok {
+		if _, ok := h.Marketplaces[market]; !ok && c.Binding.Native != "" && c.Action == "install" {
+			// A declared native ID adds its marketplace first, when it names one.
+			if c.nativeMarket == "" {
+				failChange(fmt.Sprintf("Marketplace %s is not registered here and the declaration names no marketplace to add it from; add marketplace: to the binding, or add the marketplace in the native client.", market), "plugins.error.nativeMarketplaceMissing", map[string]string{"market": market})
+			}
+		} else if !ok {
 			skip("plugins.skip.marketplaceGone", fmt.Sprintf("The native marketplace %s is gone. Restore it in the native client, or remove this Agent and add the plugin again from its source.", market), map[string]string{"market": market})
 		}
 	}
