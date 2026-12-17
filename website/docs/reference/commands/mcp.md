@@ -1,5 +1,6 @@
 ---
 sidebar_position: 3
+description: Reference for skillshare mcp, which manages portable MCP server definitions and syncs them into native Agent settings, covering per-project overrides, server checks, tool policy and serving skills over MCP.
 ---
 
 # mcp
@@ -60,6 +61,7 @@ skillshare sync --all
 | `--check` | With `serve`: list the skills it would skip and why, how many are editable, and what the Executor index would serve, then exit without serving |
 | `--no-tui` | Disable interactive menus; also disabled by `tui: false`, `--json`, or non-terminal input/output |
 | `--revision ID` | Require a matching preview for add/import/remove or `sync mcp` |
+| `--replace-entry TARGET:SERVER` | With `sync mcp`: replace that Agent's conflicting entry for the server with the source definition, after a backup, in every `mcp.projects` root where it conflicts. Repeatable. See [below](#take-over-an-entry-an-agent-already-has) |
 | `--global`, `-g` | Use global Skillshare configuration |
 | `--project`, `-p` | Use project Skillshare configuration |
 
@@ -76,7 +78,7 @@ use `--dry-run` to inspect it without applying.
 now fail with a message that says what to use instead. See
 [Upgrading Pi from 0.22](#pi-migration).
 
-`sync mcp` accepts scope flags, `--dry-run`, `--json`, `--no-tui`, and `--revision`.
+`sync mcp` accepts scope flags, `--dry-run`, `--json`, `--no-tui`, `--revision` and `--replace-entry`.
 `sync --all` includes skills, agents, extras, MCP and hooks; plain `sync` keeps its
 existing resource behavior. MCP conflicts are checked before `--all` changes
 other resources. Resource types and native files are separate operations, not a
@@ -136,7 +138,7 @@ Skillshare config. The schema is `schemas/mcp.schema.json` in the repository.
 
 Client IDs are `claude`, `codex`, `cursor`, `vscode`, `opencode`, `kilocode`,
 `grok`, `antigravity`, `amp`, `claude-desktop`, `cline`, `copilot`, `factory`, `gemini`,
-`goose`, `hermes`, `junie`, `kiro`, `lmstudio`, `openclaw`, `warp`, `windsurf`, `pi`, and `omp`.
+`goose`, `hermes`, `junie`, `kiro`, `lmstudio`, `muse`, `openclaw`, `warp`, `windsurf`, `pi`, and `omp`.
 `--target` and `--from` also take `agy` and `antigravity-cli`, the names other
 commands use for the Antigravity CLI, as `antigravity`; the source stores `antigravity`.
 `grok` means the official xAI Grok CLI. Server names use letters,
@@ -255,6 +257,7 @@ Names such as `company-docs` work across all supported clients.
 | [Junie](https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html) | `~/.junie/mcp/mcp.json` | `.junie/mcp/mcp.json` | `mcpServers` |
 | [Kiro](https://kiro.dev/docs/mcp/configuration/) | `~/.kiro/settings/mcp.json` | `.kiro/settings/mcp.json` | `mcpServers` |
 | [LM Studio](https://lmstudio.ai/docs/app/mcp) | `~/.lmstudio/mcp.json` | Global only | `mcpServers` |
+| [Muse Code](https://meta-models.github.io/muse-code-sdk/1.4/guides/extend/mcp-servers/) | `~/.config/muse/settings.json` | Global only | `mcpServers` |
 | [OpenClaw](https://docs.openclaw.ai/tools/mcp) | `~/.openclaw/openclaw.json` | Global only | `mcp.servers` |
 | [Warp](https://docs.warp.dev/agents/capabilities/mcp/) | `~/.warp/.mcp.json` | `.warp/.mcp.json` | `mcpServers` |
 | [Windsurf (Cascade)](https://docs.devin.ai/desktop/cascade/mcp) | `~/.codeium/windsurf/mcp_config.json` | Global only | `mcpServers` |
@@ -397,12 +400,25 @@ Additional client details:
   `User/profiles/`. Skillshare manages the default profile's file.
 
 Environment references are exported as `${VARIABLE}` for Amp, Copilot CLI,
-Factory, Gemini CLI, Hermes Agent, Kiro and OpenClaw (upper-case names only), and
+Factory, Gemini CLI, Hermes Agent, Kiro, Muse Code (`env` only) and OpenClaw (upper-case names only), and
 `${env:VARIABLE}` for Cline and Windsurf.
 Claude Desktop, Goose, Junie, LM Studio and Warp currently reject `fromEnv` and
 `bearerToken` exports because their native interpolation has not been verified.
 Use connections without custom credentials or authenticate in the receiving
 client where supported. Skillshare never resolves references into plaintext.
+
+Muse Code keeps its servers in `settings.json` beside its other settings, under
+`$XDG_CONFIG_HOME/muse` when that is set. Skillshare writes them under `mcpServers` with
+`type: stdio` or `streamable-http`, adds `schema_version: 1` when the file lacks it, and
+leaves the other settings alone. Muse turns MCP off for a file that has both `mcpServers`
+and the older `mcp_servers`, so a file that keeps its servers under `mcp_servers` keeps them
+there, as `transport: stdio` or `streamable_http`. When a file already has both, sync moves
+the servers Skillshare wrote into `mcpServers` and, when it writes the file, removes
+`mcp_servers` once it is empty. It names what is left there for you to move or remove.
+Muse expands `${VARIABLE}` only in `env` and would send it in a header as text, so `fromEnv`
+headers and `bearerToken` are refused for Muse. Servers are optional by default; set
+`options: {muse: {required: true}}` for one Muse must not run without. Skillshare never
+writes `mode` and `required` in one entry, since Muse turns MCP off for that.
 
 Antigravity uses the current [official MCP configuration](https://antigravity.google/docs/mcp),
 including `serverUrl` for remote connections. Skillshare converts portable `url`
@@ -436,6 +452,9 @@ mode Skillshare therefore refuses a Kilo Code server that uses `fromEnv` or
 OpenCode and Kilo Code use `local`/`remote` types and `{env:VARIABLE}` references; Grok uses
 `${VARIABLE}` references. Skillshare converts these automatically. Claude's
 `"type": "streamable-http"` imports as HTTP. Disabled connections block import.
+A `command` that holds its arguments, such as `npx -y foo`, imports as `npx` with the rest in
+`args`, with a warning: Agents start `command` as one executable, Pi on Windows too since 1.8.0.
+A command whose first word is a path, or that has quotes, stays whole.
 Other native options without a portable equivalent, such as Codex
 `startup_timeout_sec` or Claude Code `alwaysLoad`, are imported under that Agent's
 [`options`](#agent-options), so sync writes them back to it and to nothing else. A field
@@ -451,13 +470,14 @@ VS Code Stable's default user file is:
 
 Global Claude, Codex, Grok, Copilot and OpenCode paths respect `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
 `GROK_HOME`, `COPILOT_HOME` and `OPENCODE_CONFIG_DIR`. `OPENCODE_CONFIG` is not managed. Amp and Goose honor `XDG_CONFIG_HOME` on the
-platforms using their `.config` paths.
+platforms using their `.config` paths. An absolute `GOOSE_PATH_ROOT` moves Goose's file to
+`<GOOSE_PATH_ROOT>/config/config.yaml` on every platform.
 Project destinations are relative to the selected project root. Project trust,
 server approval and authentication remain the receiving Agent's responsibility.
 
 ### Another account of an Agent {#accounts}
 
-A target declared as [another account of an Agent](/docs/reference/targets/configuration#agent-config-dir) is an MCP target too, for `claude` (`CLAUDE_CONFIG_DIR`), `codex` (`CODEX_HOME`), `opencode` (`OPENCODE_CONFIG_DIR`), `pi` and `omp` (both use `PI_CODING_AGENT_DIR`). Its servers are written in that Agent's format, into the account's own file: `<config_dir>/.claude.json` for Claude, `<config_dir>/config.toml` for Codex, `<config_dir>/opencode.json` for OpenCode, or `<config_dir>/mcp.json` for Pi and OMP.
+A target declared as [another account of an Agent](/docs/reference/targets/configuration#agent-config-dir) is an MCP target too, for `claude` (`CLAUDE_CONFIG_DIR`), `codex` (`CODEX_HOME`), `opencode` (`OPENCODE_CONFIG_DIR`), `pi` and `omp` (both use `PI_CODING_AGENT_DIR`), and `muse` (the directory Muse reads as `$XDG_CONFIG_HOME/muse`). Its servers are written in that Agent's format, into the account's own file: `<config_dir>/.claude.json` for Claude, `<config_dir>/config.toml` for Codex, `<config_dir>/opencode.json` for OpenCode, `<config_dir>/mcp.json` for Pi and OMP, or `<config_dir>/settings.json` for Muse.
 
 ```yaml
 targets:
@@ -809,7 +829,7 @@ project has an **MCP** tab.
   **View file**, **Open folder** and **Open in editor** work as on the MCP page.
 - **Sync MCP** in the tab's Sync box writes the whole MCP plan, and says how many of
   its changes are outside this project. **Sync project**, at the top of the project
-  page, writes only this project's skills, agents and MCP.
+  page, writes only this project's skills, agents, extras and MCP.
 - **Defaults**, at the bottom of the MCP page, edits `mcp.targets`.
 - When the project's own Agent files hold servers Skillshare does not manage, the tab
   says so above the lists, with **Import**. See [below](#unmanaged-servers).
@@ -955,7 +975,7 @@ an error.
 | The server answered: its name and version, protocol version, number of tools and their estimated tokens | info |
 | A remote server needs sign-in (HTTP 401) | warning |
 | The command could not start, exited early, or did not answer in time | error |
-| A protocol error, an unsupported protocol version, or any other HTTP status | error |
+| A protocol error, an unsupported protocol version, a tool list that repeats a page cursor or is still paging when the time limit runs out, or any other HTTP status | error |
 | First successful probe of a server: its tool definitions are pinned | info |
 | A tool's description or input schema differs from the pin, or the server lists a tool that was not pinned | warning |
 | A pinned tool is no longer listed | info |
@@ -1067,7 +1087,11 @@ and writes no files until you choose for that entry:
   `mcp.projects`, the button reads that folder's file and imports into that project.
 - Replace it with the source definition: **Replace with source** in the dashboard, or
   `--replace` on import. The dashboard button replaces every Agent's conflicting entry
-  of that server at once.
+  of that server at once. From the terminal, name the Agent and server to replace:
+  `skillshare sync mcp --replace-entry cursor:docs`. One flag covers that server's
+  entry in the Agent's global file and in every `mcp.projects` folder where it
+  conflicts. Repeat the flag for more entries; any other conflict still blocks the
+  sync, and `--dry-run` previews the result.
 
 If Agents hold different versions of the server, import the one you want first. The
 import adopts that Agent's entry even while others still conflict; replace those next.
@@ -1241,6 +1265,8 @@ Only existing files can change: an edit cannot create, delete, or rename a file.
 write is atomic, keeps the file's mode, and goes through the same link checks as other
 writes to the source. Each save is recorded in the operation log as `mcp serve`, with
 the file and its old and new revision, and each audit in the audit log (`skillshare log --audit`).
+The old content is kept in the [file history](/docs/reference/commands/backup#file-history),
+so `skillshare backup files restore` can bring it back.
 While the source still has a legacy `registry.yaml`, no skill is editable; any other
 command migrates it. Targets receive the change on the next `sync`.
 `skillshare mcp serve --check` reports how many served skills are editable.
@@ -1394,7 +1420,8 @@ A `deny` list that removes every tool `allow` keeps is an error. `tools` cannot 
 on a `disabled` entry. The two flags work with `mcp add`, `mcp edit` and
 `mcp import`; lists are separated by commas, and an empty value clears that part.
 How Pi offers the tools is not part of the policy: it is Pi's `exposure`, set in
-[`piOptions`](#pi-options).
+[`piOptions`](#pi-options). The dashboard's MCP list tags a server whose exposure is not
+the default, such as `Pi: direct`.
 
 ### What each Agent receives {#tool-policy-agents}
 
@@ -1576,7 +1603,8 @@ until you replace the entry or remove the override in Pi.
 `piOptions` holds the other per-server fields of Pi's built-in MCP. Only Pi receives
 them.
 
-- `oauth.clientRegistration` accepts `dcr` (Pi default) or `cimd` (Pi 1.0.1+). With
+- `oauth.clientRegistration` accepts `auto` (Pi 1.5.0+, its default), `dcr` (the default
+  before 1.5.0) or `cimd` (Pi 1.0.1+). With
   `cimd`, omit `clientId` and `clientName`; a `callbackUrl` must use HTTP on
   `localhost` or `127.0.0.1` with path `/callback`. The authorization server must
   support CIMD for public clients.

@@ -292,6 +292,7 @@ func ProjectDir(projectRoot string) string {
 // ProjectConfig holds project-level config (<project-dir>/config.yaml).
 type ProjectConfig struct {
 	Plugins       yaml.Node            `yaml:"plugins,omitempty"`
+	Bundles       yaml.Node            `yaml:"bundles,omitempty"`
 	Hooks         yaml.Node            `yaml:"hooks,omitempty"`
 	MCP           *MCPConfig           `yaml:"mcp,omitempty"`
 	Sources       ProjectSources       `yaml:"sources,omitempty"`
@@ -361,6 +362,7 @@ func ProjectGitignoreTarget(projectRoot, sourcePath string) (gitignoreDir, entry
 }
 
 func resolveProjectSourcePath(projectRoot, path string) string {
+	path = expandPath(path)
 	if filepath.IsAbs(path) {
 		return filepath.Clean(path)
 	}
@@ -399,7 +401,7 @@ func LoadProject(projectRoot string) (*ProjectConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("project config not found: run 'skillshare init -p' first")
+			return nil, fmt.Errorf("project not initialized: run 'skillshare init -p' first")
 		}
 		return nil, fmt.Errorf("failed to read project config: %w", err)
 	}
@@ -558,23 +560,18 @@ func ResolveValidProjectTargets(projectRoot string, cfg *ProjectConfig) (resolve
 			continue
 		}
 
-		absPath := targetPath
-		if utils.HasTildePrefix(absPath) {
-			absPath = expandPath(absPath)
-		}
-		if !filepath.IsAbs(targetPath) {
-			absPath = filepath.Join(projectRoot, filepath.FromSlash(targetPath))
-		}
+		absPath := resolveProjectTargetPath(projectRoot, targetPath, "")
 
 		tc := TargetConfig{
 			defaultTargetNaming: cfg.TargetNaming,
 			Skills: &ResourceTargetConfig{
-				Path:         absPath,
-				Mode:         sc.Mode,
-				TargetNaming: sc.TargetNaming,
-				Include:      append([]string(nil), sc.Include...),
-				Exclude:      append([]string(nil), sc.Exclude...),
-				Enabled:      sc.Enabled,
+				Path:          absPath,
+				Mode:          sc.Mode,
+				TargetNaming:  sc.TargetNaming,
+				Include:       append([]string(nil), sc.Include...),
+				Exclude:       append([]string(nil), sc.Exclude...),
+				Enabled:       sc.Enabled,
+				ListingBudget: sc.ListingBudget,
 			},
 		}
 		if entry.Instructions != nil {
@@ -592,13 +589,7 @@ func ResolveValidProjectTargets(projectRoot string, cfg *ProjectConfig) (resolve
 			}
 		}
 		if agentPath != "" {
-			absAgentPath := agentPath
-			if utils.HasTildePrefix(absAgentPath) {
-				absAgentPath = expandPath(absAgentPath)
-			}
-			if !filepath.IsAbs(agentPath) {
-				absAgentPath = filepath.Join(projectRoot, filepath.FromSlash(agentPath))
-			}
+			absAgentPath := resolveProjectTargetPath(projectRoot, agentPath, "")
 			tc.Agents = &ResourceTargetConfig{
 				Path:      absAgentPath,
 				Mode:      ac.Mode,

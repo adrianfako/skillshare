@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **Versão mais recente**: v0.37.1 — `skillshare plugin prune --target omp` remove os marketplaces e o cache do Oh My Pi que atualizações anteriores deixaram para trás e que nada mais usa, e uma atualização do OMP agora baixa a nova versão antes de remover a antiga, então um download com falha mantém o plugin instalado. `update` pula um repositório rastreado com outro branch em checkout que não o registrado em vez de fazer merge nele, `plugin enable` e `disable` falham para um destino em que o plugin não tem vínculo, e as pastas `__pycache__` do Python que os scripts de um plugin deixam não bloqueiam mais o sync. [Referência do plugin →](https://skillshare.runkids.cc/docs/reference/commands/plugin) · [Todas as versões →](https://github.com/runkids/skillshare/releases)
+> **Versão mais recente**: v0.38.7 — A auditoria de segurança agora verifica qual editor um skill diz ter antes que `install` e `update` o mantenham, e lê links que estão dentro de outros links ou colchetes. O `update` aceita um repositório rastreado cujos arquivos já são iguais aos do upstream, por exemplo copiados por uma sincronização de arquivos, e o `update --json` informa cada skill que a auditoria bloqueou. O `sync` compara as listas de skills com a janela de contexto dos modelos atuais (1M no Claude Code), e a fórmula do Homebrew instala o autocompletar do shell. [Referência do update →](https://skillshare.runkids.cc/docs/reference/commands/update) · [Todas as versões →](https://github.com/runkids/skillshare/releases)
 
 ## Por que skillshare
 
@@ -262,7 +262,7 @@ skillshare hooks sync
 ```bash
 skillshare plugin add                 # guiado: fonte, plugin, targets, revisão
 skillshare plugin add owner/repo --target claude --target codex --no-tui
-skillshare sync plugins --dry-run     # plugins são sincronizados à parte do sync --all
+skillshare sync plugins --dry-run     # sync --all inclui plugins somente com --plugins
 ```
 
 Instalações nativas existentes podem ser adotadas com `plugin import`.

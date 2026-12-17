@@ -16,6 +16,10 @@ skillshare update my-skill --merge   # 保留你的編輯，並把 upstream 變�
 skillshare update agents --all       # 更新所有 tracked/可更新的 agents
 ```
 
+### HTTPS 封存檔更新
+
+`update` 下載記錄的 URL，僅在其檔案與安裝時的不同時才重新安裝選取的成員。下載、解壓縮或稽核失敗時，已安裝的內容維持不變。本機修改照常受保護；封存檔技能無法用 `--merge` 合併修改，`--force` 會還原上游內容。從含查詢參數的 URL 安裝的技能沒有記錄的 URL，因此 `update` 會略過它；請改用 `--force` 並帶上相同的 `--name` 和 `--into` 重新安裝該 URL。
+
 ## 使用時機
 
 - 某個 tracked 儲存庫有新的 commits（透過 `check` 發現）
@@ -42,7 +46,7 @@ flowchart TD
     S2["2. Pull into isolated candidate"]
     S3["3. 安全性 Audit 關卡"]
     S4["4. Publish audited commit"]
-    TITLE --> S1 -- clean --> S2 --> S3
+    TITLE --> S1 -- "clean, or already upstream files" --> S2 --> S3
     S3 -- pass --> S4
     S3 -- "At/above threshold" --> RB["Reject; checkout unchanged"]
 
@@ -134,6 +138,8 @@ skillshare update --all --json
 
 若沒有任何 tracked 儲存庫缺失，則不會出現 `missing_tracked_repos` 欄位。
 
+整個 update 失敗時，會以非零狀態結束，最上層的 `error` 欄位帶有錯誤訊息。沒能開始的 update（例如在沒有專案的資料夾執行 `update -p --dry-run`）只會輸出 `{"error": "..."}`。
+
 ### Agent JSON 輸出
 
 ```bash
@@ -151,7 +157,7 @@ skillshare update agents --all --json
 }
 ```
 
-可能的 agent `status` 值包括 `updated`、`merged`、`conflict`、`failed`、`skipped`、`up_to_date`、`update_available`、`dirty`、`drifted`、`local` 與 `error`。`error` 表示該 agent 無法檢查，例如連不上 remote 或讀不到 metadata。此時指令不會把 agents 回報為最新，而是以非零結束碼結束。
+可能的 agent `status` 值包括 `updated`、`merged`、`conflict`、`failed`、`skipped`、`up_to_date`、`update_available`、`dirty`、`drifted`、`local` 與 `error`。`error` 表示該 agent 無法檢查，例如連不上 remote 或讀不到 metadata。此時指令不會把 agents 回報為最新，而是以非零結束碼結束。與 skill 相同，失敗的 agent update 會在最上層的 `error` 欄位帶出錯誤訊息。
 
 ## 更新 Agents
 
@@ -275,6 +281,10 @@ Next
 這適用於 global 與 project（`-p`）模式。若要從 metadata 重新建立 clones，執行不帶參數的 [install](/docs/reference/commands/install)（詳見 [Rehydrating After a Fresh Clone](/docs/understand/tracked-repositories#rehydrating-after-a-fresh-clone)）。
 
 在 global 模式下，也可以執行 `skillshare uninstall <name> -g` 移除沒有 checkout 的多餘宣告；不會移入 trash，因此無法透過 trash 復原。project 模式僅提示 `skillshare install -p`，不支援只移除宣告。
+
+## 解包 plugin 的 Skills
+
+解包 plugin（列在 `bundles:` 底下）加入的 Skill 跟著 plugin 一起更新，使用 `skillshare plugin update <name>`。`skillshare update` 與 `skillshare check` 不會處理它：`--all` 與 `--group` 會略過它，指定它或 plugin 的名稱會失敗，並提示改用 `plugin update`（或 `plugin check`）指令。與 plugin 同名的 Skill、群組或追蹤 repo 會優先解析。dashboard 也不能儲存它的 SKILL.md：編輯過的 Skill 不會再跟著 plugin 更新。
 
 ## 安裝新增的 Skills（`--discover`） {#discover}
 
@@ -431,6 +441,10 @@ skillshare update _team-skills
 skillshare update _team-skills --force
 ```
 
+`--merge` 在這裡不適用：有自己變更的儲存庫會維持原樣，`update` 會說明原因，使用 `--all` 時也一樣。`--force` 會捨棄該儲存庫所有未 commit 的變更，而且即使稽核有發現也會繼續更新。
+
+如果未 commit 的變更已經與 upstream 的檔案相同，就不會擋下更新。當 Syncthing 之類的檔案同步工具把儲存庫的檔案帶到另一台機器，卻沒有帶上 `.git` 時，就會出現這種情況。`update` 會先 fetch，再將整個 checkout 與 upstream 比對。如果所有檔案都一致、沒有已 stage 的變更，且 checkout 沒有自己的 commit，就會稽核新的 commit，在不寫入任何檔案的情況下將 branch 移到該 commit，並回報為已更新。否則會拒絕更新，先列出你自己的變更，其餘標示為 `(already matches upstream)`。`--dry-run` 不會 fetch，因此仍會回報這類儲存庫有未 commit 的變更。如果稽核擋下更新，檔案仍會留在 checkout 中，因為它們是由其他工具放入的。
+
 如果 skillshare 無法讀取該儲存庫的 git status，該儲存庫的更新會以 `failed to check git status` 失敗；`--force` 會略過此檢查。
 
 tracked 儲存庫會記錄它 clone 時所在的分支：用 `--branch` 指定的分支，未指定時則是 remote 的預設分支。當它的檢出處於其他分支或 detached HEAD 時，`update` 不會 pull，因為 pull 會把 upstream 合併進你目前檢出的分支。它會略過該儲存庫並給出原因，例如 `checked out feature, tracking main`，然後以錯誤結束。使用 `--all` 或 `--force` 時同樣如此，`--dry-run` 也會以同樣方式回報該儲存庫。切換回原分支後再更新：
@@ -514,7 +528,7 @@ skillshare update --all -p --skip-audit  # 跳過安全性 audit 關卡
 
 ### 處理衝突
 
-有未提交變更的 tracked 儲存庫預設會被封鎖：
+有未提交變更的 tracked 儲存庫預設會被封鎖；但與全域模式一樣，如果所有檔案都已與 upstream 一致，就會更新：
 
 ```bash
 # 選項 1：先提交變更

@@ -47,7 +47,7 @@
 </p>
 
 > [!NOTE]
-> **Última versión**: v0.37.1 — `skillshare plugin prune --target omp` elimina los marketplaces y la caché de Oh My Pi que dejaron actualizaciones anteriores y que ya nada usa, y una actualización de OMP ahora descarga la nueva versión antes de quitar la anterior, así que si la descarga falla el plugin sigue instalado. `update` omite un repo rastreado que tiene otra rama activa distinta de la que registra en lugar de fusionarla, `plugin enable` y `disable` fallan para un destino en el que el plugin no tiene vínculo, y las carpetas `__pycache__` de Python que dejan los scripts de un plugin ya no bloquean el sync. [Referencia de plugin →](https://skillshare.runkids.cc/docs/reference/commands/plugin) · [Todas las versiones →](https://github.com/runkids/skillshare/releases)
+> **Última versión**: v0.38.7 — La auditoría de seguridad ahora comprueba qué editor dice tener un skill antes de que `install` y `update` lo conserven, y lee los enlaces que están dentro de otros enlaces o corchetes. `update` acepta un repositorio rastreado cuyos archivos ya coinciden con los de upstream, por ejemplo porque los copió una sincronización de archivos, y `update --json` nombra cada skill que bloqueó la auditoría. `sync` compara las listas de skills con la ventana de contexto de los modelos actuales (1M en Claude Code), y la fórmula de Homebrew instala el autocompletado del shell. [Referencia de update →](https://skillshare.runkids.cc/docs/reference/commands/update) · [Todas las versiones →](https://github.com/runkids/skillshare/releases)
 
 ## Por qué skillshare
 
@@ -262,7 +262,7 @@ skillshare hooks sync
 ```bash
 skillshare plugin add                 # guiado: fuente, plugin, targets, revisión
 skillshare plugin add owner/repo --target claude --target codex --no-tui
-skillshare sync plugins --dry-run     # los plugins se sincronizan aparte de sync --all
+skillshare sync plugins --dry-run     # sync --all incluye los plugins solo con --plugins
 ```
 
 Las instalaciones nativas existentes se pueden adoptar con `plugin import`.

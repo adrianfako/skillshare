@@ -1,5 +1,6 @@
 ---
 sidebar_position: 2
+description: Reference for skillshare update, which updates installed skills, groups, agents or tracked repositories to their latest version, optionally merging local edits.
 ---
 
 # update
@@ -42,7 +43,7 @@ flowchart TD
     S2["2. Pull into isolated candidate"]
     S3["3. Security audit gate"]
     S4["4. Publish audited commit"]
-    TITLE --> S1 -- clean --> S2 --> S3
+    TITLE --> S1 -- "clean, or already upstream files" --> S2 --> S3
     S3 -- pass --> S4
     S3 -- "At/above threshold" --> RB["Reject; checkout unchanged"]
 
@@ -61,6 +62,10 @@ flowchart TD
     S3["3. Security audit gate"]
     TITLE --> S1 --> S2 --> S3
 ```
+
+### For HTTPS Archive Skills
+
+`update` downloads the recorded URL and reinstalls the selected member only when its files differ from those it was installed with. A failed download, extraction or audit leaves the installed copy untouched. Local edits are protected as usual; `--merge` cannot merge them into an archive skill, and `--force` restores the upstream copy. A skill installed from a URL with a query has no recorded URL, so `update` skips it; install the URL again with `--force` and the same `--name` and `--into` instead.
 
 ## Options
 
@@ -134,6 +139,8 @@ When tracked repos are declared in metadata but missing on disk, each is reporte
 
 The `missing_tracked_repos` field is omitted when no tracked repos are missing.
 
+When the update fails as a whole, it exits non-zero and the top-level `error` field holds the message. An update that never started, such as `update -p --dry-run` in a folder with no project, prints only `{"error": "..."}`.
+
 ### Agent JSON Output
 
 ```bash
@@ -151,7 +158,7 @@ skillshare update agents --all --json
 }
 ```
 
-Possible agent `status` values include `updated`, `merged`, `conflict`, `failed`, `skipped`, `up_to_date`, `update_available`, `dirty`, `drifted`, `local`, and `error`. An `error` agent could not be checked, for example because its remote is unreachable or its metadata is unreadable. The command then exits with a non-zero code instead of reporting the agents as up to date.
+Possible agent `status` values include `updated`, `merged`, `conflict`, `failed`, `skipped`, `up_to_date`, `update_available`, `dirty`, `drifted`, `local`, and `error`. An `error` agent could not be checked, for example because its remote is unreachable or its metadata is unreadable. The command then exits with a non-zero code instead of reporting the agents as up to date. As with skills, an agent update that fails adds a top-level `error` field with the message.
 
 ## Updating Agents
 
@@ -275,6 +282,10 @@ If `.metadata.json` declares a tracked repo (`tracked: true`) but its clone dire
 This applies to both global and project (`-p`) mode. To recreate the clones from metadata, run no-argument [install](/docs/reference/commands/install) (see [Rehydrating After a Fresh Clone](/docs/understand/tracked-repositories#rehydrating-after-a-fresh-clone)).
 
 In global mode, you can instead run `skillshare uninstall <name> -g` to remove an unwanted declaration without a checkout; nothing moves to trash and there is no trash undo. Project mode suggests `skillshare install -p` and does not support declaration-only removal.
+
+## Unpacked Plugin Skills
+
+A skill that an unpacked plugin added (listed under `bundles:`) is updated with its plugin, by `skillshare plugin update <name>`. `skillshare update` and `skillshare check` leave it alone: `--all` and `--group` skip it, and naming it, or naming the plugin, fails with a hint that gives the `plugin update` (or `plugin check`) command. A skill, group or tracked repo of the same name as a plugin is resolved first. Its SKILL.md cannot be saved from the dashboard either: an edited skill no longer updates with its plugin.
 
 ## Install New Skills (`--discover`) {#discover}
 
@@ -431,6 +442,10 @@ skillshare update _team-skills
 skillshare update _team-skills --force
 ```
 
+`--merge` does not apply here: a repo with changes of its own is left as it is and `update` says so, also with `--all`. `--force` discards every uncommitted change in the repo and also lets audit findings through.
+
+Uncommitted changes that already are the upstream files do not stop the update. This happens when a file sync such as Syncthing carries the repo's files to another machine but not its `.git`. `update` fetches and compares the whole checkout with upstream. If every file matches, nothing is staged, and the checkout has no commits of its own, it audits the new commit, moves the branch to it without writing any file, and reports the repo as updated. Otherwise the refusal lists your own changes first and marks the rest `(already matches upstream)`. `--dry-run` does not fetch, so it reports such a repo as having uncommitted changes. If the audit blocks, the files stay in the checkout, because the other tool put them there.
+
 If skillshare cannot read the repo's git status, the update fails for that repo with `failed to check git status`; `--force` skips the check.
 
 A tracked repo records the branch it was cloned on: the one named with `--branch`, or the remote's default branch. When its checkout is on another branch or a detached HEAD, `update` does not pull, because the pull would merge upstream into the branch you have checked out. It skips the repo with the reason, such as `checked out feature, tracking main`, and exits with an error. This holds with `--all` and with `--force`, and `--dry-run` reports the repo the same way. Switch back and update again:
@@ -514,7 +529,7 @@ The `_` prefix is optional, on the last path segment too — `skillshare update 
 
 ### Handling Conflicts
 
-Tracked repos with uncommitted changes are blocked by default:
+Tracked repos with uncommitted changes are blocked by default, unless every file already matches upstream, as in global mode:
 
 ```bash
 # Option 1: Commit changes first
